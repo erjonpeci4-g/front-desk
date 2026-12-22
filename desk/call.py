@@ -1,0 +1,421 @@
+"""One live call. Sound comes in 20 ms at a time, sound goes out in short pieces, and the stages overlap:
+
+  caller speaks    live words appear while they talk
+  a short pause    straight away: careful transcript -> model -> first words of the reply are made, on a guess that they are finished
+  meanwhile        the turn detector decides how long to wait. If they go on talking, the guess is thrown away and nothing was saved
+  turn is over     the reply is usually ready: it is sent, and only now is anything written to the appointment book
+  we are speaking  the microphone stays open. Speech lowers our volume at once, then the words decide:
+                   "mhm" or our own echo -> carry on. Anything else -> stop, and remember only what was heard
+
+`Settings` switches each of these off on its own, which is how their effect is measured.
+"""
+import asyncio, re, time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+
+from . import dates
+from .brain import BACKCHANNEL
+from .calendar import Taken
+from .speech import RATE, Vad, pieces
+from .talk import State
+
+STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
+
+
+@dataclass
+class Settings:
+    guess_early: bool = True      # start on the reply at the first short pause
+    turn_model: bool = True       # listen for a finished turn, instead of always waiting the same time
+    careful: bool = True          # second pass of speech recognition over the finished sentence
+    pieces: bool = True           # speak the first piece while the rest is being made
+    keep: bool = True             # reuse the sound of sentences said before
+    barge: str = 'words'          # 'words': tell "mhm" and echo from a real interruption, 'any': stop at any sound, 'off': never stop
+    heard_only: bool = True       # after an interruption, remember only what was heard
+    fixed_wait: float = .8        # seconds of silence that end a turn when there is no turn model
+    pause: float = .16            # silence that starts the guess
+    quick: float = .24            # wait when the turn model is sure, usual, and when it thinks they will go on
+    usual: float = .5
+    slow: float = 1.4
+
+
+@dataclass
+class Turn:
+    """A reply being prepared, on the guess that the caller has finished."""
+    audio: np.ndarray
+    ended: float                              # when their last sound came in
+    said: str = ''
+    finished: float = None                    # the turn model's verdict, 0 to 1
+    state: State = None
+    before: State = None
+    action: dict = None
+    reply: object = None
+    sound: list = field(default_factory=list)  # (words, samples)
+    ready: asyncio.Event = None               # the first piece can be played
+    marks: dict = field(default_factory=dict)
+    task: asyncio.Task = None
+
+
+class Call:
+    """`send` takes ('audio', words, samples), ('text', dict). Everything it is told comes through `hear` and `played`."""
+
+    def __init__(self, desk, brain, ears, turn_end, voice, send, settings=None, now=time.perf_counter):
+        self.desk, self.brain, self.ears, self.turn_end, self.voice, self.send = desk, brain, ears, turn_end, voice, send
+        self.set, self.now = settings or Settings(), now
+        self.vad, self.pool, self.live = Vad(), ThreadPoolExecutor(3), ThreadPoolExecutor(1)
+        self.state = State()
+        self.left = np.zeros(0, np.float32)      # sound not yet given to the speech detector
+        self.recent = np.zeros(0, np.float32)    # the last half second, so the first sound of a word is kept
+        self.talking, self.quiet, self.speech_ms, self.utterance = False, 0., 0, []
+        self.stream, self.words, self.feeding, self.waiting_sound = None, '', None, []
+        self.turn = None
+        self.last_turn = None
+        self.playing = None                      # what we are saying: dict(turn, pieces, total, done)
+        self.position = 0                        # samples of it that have come out of their loudspeaker
+        self.ducked, self.over = False, False
+        self.log = []                            # one entry per turn, with every timing
+        self.events = []                         # interruptions, and sounds that were ignored
+        self.speaker = None
+        self.answering = None                    # (turn, task): decided, but nothing said or saved yet
+        self.echo_level = 0.                     # how loud our own voice comes back
+        self.idle_since, self.nudges = None, 0
+
+    # ---- starting and saying
+    async def start(self):
+        r = self.desk.greeting()
+        self.state.last, self.state.reply = r.text, r
+        t = Turn(np.zeros(0), self.now(), reply=r, state=self.state, before=self.state, ready=asyncio.Event())
+        await self.speak(t)
+
+    async def nudge(self):
+        """Nobody has said anything for a while: ask again, and after three times say goodbye."""
+        self.idle_since, self.nudges = None, self.nudges + 1
+        old = self.state.reply
+        if self.nudges > 2:
+            r = self.desk.bye()
+        else:
+            r = replace(old, text='Are you still there? ' + (old.text if old.act not in ('greet', 'nudge') else ''), write=None, act='nudge')
+        await self.speak(Turn(np.zeros(0), self.now(), reply=r, state=self.state, before=self.state, ready=asyncio.Event()))
+
+    async def make_sound(self, turn, text):
+        loop = asyncio.get_running_loop()
+        for i, p in enumerate(pieces(text) if self.set.pieces else [text]):
+            if not self.set.keep:
+                self.voice.kept.pop(p.strip(), None)
+            turn.sound.append((p, await loop.run_in_executor(self.pool, self.voice.say, p)))
+            if i == 0:
+                turn.marks['voice'] = self.now()
+                turn.ready.set()
+        turn.marks['voice_all'] = self.now()
+
+    async def speak(self, turn):
+        """Send the reply piece by piece, as it is made."""
+        if turn.task is None and not turn.sound:
+            turn.task = asyncio.create_task(self.make_sound(turn, turn.reply.text))
+        self.playing = dict(turn=turn, sent=[], total=0, done=False)
+        self.position, self.ducked = 0, False
+        self.send('text', dict(kind='reply', text=turn.reply.text, act=turn.reply.act))
+        self.speaker = asyncio.create_task(self._send_pieces(turn, self.playing))
+
+    async def _send_pieces(self, turn, playing):
+        i = 0
+        while True:
+            await turn.ready.wait()
+            while i < len(turn.sound):
+                words, x = turn.sound[i]
+                if i == 0:
+                    turn.marks['first_sound'] = self.now()
+                playing['sent'].append((words, len(x)))
+                playing['total'] += len(x)
+                self.send('audio', words, x)
+                i += 1
+            if turn.task.done():
+                if turn.task.exception():
+                    raise turn.task.exception()
+                if i == len(turn.sound):
+                    break
+            await asyncio.sleep(.005)
+        playing['done'] = True
+        self.send('text', dict(kind='all_sent'))
+
+    def heard_text(self):
+        """The words that have really come out of their loudspeaker."""
+        out, left = '', self.position
+        for words, n in self.playing['sent']:
+            if left >= n:
+                out += words
+            else:
+                cut = words[:int(len(words) * left / n)]
+                out += cut[:cut.rfind(' ') + 1] if len(cut) < len(words) else cut
+                break
+            left -= n
+        return out.strip()
+
+    def played(self, samples):
+        """The caller's side reports how far playback has come."""
+        if self.playing:
+            self.position = samples
+            if self.playing['done'] and samples >= self.playing['total']:
+                self.finish_speaking()
+
+    def finish_speaking(self, cut=False):
+        p, self.playing = self.playing, None
+        r = p['turn'].reply
+        if cut:
+            self.playing = p
+            text = self.heard_text() if self.set.heard_only else r.text
+            self.playing = None
+            self.speaker.cancel()
+            if p['turn'].task and not p['turn'].task.done():
+                p['turn'].task.cancel()
+        else:
+            text = r.text
+        self.state = self.desk.heard(self.state, r, text)
+        if cut:
+            self.state.last = text + ' (interrupted)' if text != r.text else text
+        self.send('text', dict(kind='heard', text=text, cut=cut))
+        if r.end and not cut:
+            self.over = True
+            self.send('text', dict(kind='end'))
+        self.idle_since = self.now()
+
+    # ---- hearing
+    async def hear(self, x):
+        """20 ms of microphone sound, 16 kHz, -1 to 1."""
+        if self.over:
+            return
+        self.recent = np.concatenate([self.recent, x])[-RATE // 2:]
+        self.left = np.concatenate([self.left, x])
+        if self.talking:
+            self.utterance.append(x)
+            self.waiting_sound.append(x)
+        if self.idle_since and not (self.playing or self.talking or self.answering) and self.now() - self.idle_since > (7 if self.nudges else 5):
+            await self.nudge()
+        while len(self.left) >= Vad.SIZE:
+            block, self.left = self.left[:Vad.SIZE], self.left[Vad.SIZE:]
+            await self._block(self.vad(block), block)
+        if self.talking and self.feeding is None and sum(map(len, self.waiting_sound)) >= RATE * .08:
+            self.feed()
+
+    def feed(self):
+        """Live words, in the background: at most one job at a time, always with everything that came in."""
+        chunk, self.waiting_sound = np.concatenate(self.waiting_sound), []
+        stream = self.stream
+
+        def done(f):
+            self.feeding = None
+            if stream is self.stream and self.talking and not f.cancelled() and not f.exception():
+                if f.result() != self.words:
+                    self.words = f.result()
+                    self.send('text', dict(kind='words', text=self.words))
+                if self.playing:
+                    self.judge()
+        self.feeding = asyncio.get_running_loop().run_in_executor(self.live, self.ears.feed, stream, chunk)
+        self.feeding.add_done_callback(done)
+
+    async def _block(self, p, block):
+        ms = 1000 * Vad.SIZE / RATE
+        level = .6 if self.playing else .45
+        if p > level:
+            self.speech_ms += ms
+            if not self.talking and self.speech_ms >= (96 if self.playing else 64) and not (self.playing and np.sqrt(np.mean(block ** 2)) < 1.6 * self.echo_level):
+                self.begin()
+            if self.talking and self.quiet:
+                if self.turn and self.speech_ms >= 64:  # they were not finished after all
+                    self.drop_guess()
+                self.quiet = 0
+            self.last_sound = self.now()
+        else:
+            if p < .3:
+                self.speech_ms = 0
+            if self.talking:
+                self.quiet += ms / 1000
+                await self._pause()
+
+    def begin(self):
+        self.talking, self.quiet, self.words = True, 0., ''
+        self.utterance, self.waiting_sound = [self.recent.copy()], [self.recent.copy()]
+        self.stream, self.started = self.ears.stream(), self.now()
+        self.last_sound = self.now()
+        if self.playing:
+            if self.set.barge == 'any':
+                self.interrupt('sound')
+            elif self.set.barge == 'words' and not self.ducked:
+                self.ducked = True
+                self.send('text', dict(kind='duck', on=True))
+        elif self.answering:  # they went on just after we decided they were done: join the two halves
+            t, task = self.answering
+            self.answering = None
+            task.cancel()
+            t.task.cancel()
+            self.utterance.insert(0, t.audio)
+            self.waiting_sound.insert(0, t.audio)
+
+    # ---- interrupted, or not?
+    def judge(self, final=False):
+        """Called with every new word while we are speaking."""
+        if self.set.barge != 'words' or not self.playing:
+            return
+        w, spoke = self.words.strip(), self.now() - self.started
+        if not w:
+            if final:
+                self.ignore('noise')
+            return
+        if self.is_echo(w):
+            if final or spoke > .5:
+                self.ignore('echo')
+            return
+        if BACKCHANNEL.match(w) and not STOP.search(w):
+            if final:
+                self.backchannel(w)
+            return
+        if STOP.search(w) or len(re.findall(r"\w+", w)) >= 2 or spoke > .7 or final:
+            self.interrupt(w)
+
+    def is_echo(self, w):
+        """Their microphone picked up our own voice: most of the words are ones we have just said."""
+        said = re.findall(r"[a-z']+|\d+", (' '.join(x for x, _ in self.playing['sent'])).lower())
+        got = re.findall(r"[a-z']+|\d+", w.lower())
+        if not got or not said:
+            return False
+        from .speech import spoken
+        ours = set(said) | set(re.findall(r"[a-z']+", spoken(self.heard_text() + ' ' + ' '.join(said)).lower()))
+        same = sum(g in ours or len(g) > 3 and any(o.startswith(g[:4]) for o in ours) for g in got)
+        return same / len(got) >= (.6 if len(got) > 2 else 1) and not STOP.search(w)
+
+    def backchannel(self, w):
+        """A "yes" just as we finish a yes-or-no question is an answer. Anywhere else it only means "I'm listening"."""
+        r = self.playing['turn'].reply
+        left = (self.playing['total'] - self.position) / self.voice.rate
+        if r.waiting in ('confirm', 'more') and self.playing['done'] and left < .9 and re.search(r'\b(yes|yeah|yep|okay|ok|sure|right)\b', w, re.I):
+            self.interrupt(w)
+        else:
+            self.ignore('backchannel')
+
+    def ignore(self, why):
+        if why == 'echo':
+            x = np.concatenate(self.utterance)
+            self.echo_level = max(self.echo_level, float(np.sqrt(np.mean(x ** 2))))
+        self.events.append(dict(kind='ignored', why=why, words=self.words, at=self.now(), started=self.started))
+        self.talking, self.utterance, self.waiting_sound, self.stream, self.speech_ms = False, [], [], None, 0
+        self.drop_guess()
+        if self.ducked:
+            self.ducked = False
+            self.send('text', dict(kind='duck', on=False))
+
+    def interrupt(self, why):
+        self.send('text', dict(kind='stop'))
+        self.events.append(dict(kind='interrupted', why=why, at=self.now(), started=self.started, heard=self.heard_text(), of=self.playing['turn'].reply.text))
+        self.ducked = False
+        self.finish_speaking(cut=True)
+
+    # ---- is the turn over?
+    async def _pause(self):
+        if self.playing:  # a short sound over our voice, now finished
+            if self.quiet >= .25 and self.set.barge == 'words':
+                if self.waiting_sound and self.feeding is None:
+                    self.feed()
+                if self.quiet >= .4:
+                    self.judge(final=True)
+            elif self.set.barge == 'off' and self.quiet >= .3:
+                self.ignore('not listening')
+            return
+        if self.set.guess_early and self.turn is None and self.quiet >= self.set.pause or self.turn is None and self.quiet >= self.wait():
+            self.guess()
+        if self.turn and self.quiet >= self.wait():
+            if self.turn.finished is None and self.set.turn_model and self.quiet < self.set.usual:
+                return
+            turn, self.turn = self.turn, None
+            self.talking, self.utterance, self.stream, self.speech_ms, self.quiet = False, [], None, 0, 0.
+            turn.marks['decided'] = self.now()
+            self.answering = (turn, asyncio.create_task(self.answer(turn)))
+
+    def wait(self):
+        """How much silence ends this turn."""
+        s = self.set
+        if not s.turn_model:
+            return s.fixed_wait
+        if self.state.waiting == 'phone':  # numbers are said in groups: wait for all ten digits
+            n = len(dates.digits(self.turn.said if self.turn and self.turn.said else self.words))
+            if n:
+                return s.slow if n < 10 else s.quick
+        p = self.turn.finished if self.turn else None
+        return s.usual if p is None else s.quick if p > .8 else s.usual if p > .4 else s.slow
+
+    def guess(self):
+        """Prepare a reply now. It is only used if they really have finished, and saves nothing until then."""
+        audio = np.concatenate(self.utterance)
+        self.turn = t = Turn(audio, self.last_sound, ready=asyncio.Event(), before=self.state)
+        t.marks['pause'] = self.now()
+        t.task = asyncio.create_task(self.prepare(t, self.words))
+
+    def drop_guess(self):
+        if self.turn:
+            self.turn.task.cancel()
+            self.turn = None
+
+    async def prepare(self, t, live):
+        loop = asyncio.get_running_loop()
+        verdict = loop.run_in_executor(self.pool, self.turn_end, t.audio) if self.set.turn_model else None
+        if verdict:
+            verdict.add_done_callback(lambda f: f.cancelled() or setattr(t, 'finished', f.result()))
+        if self.set.careful:
+            t.said = await loop.run_in_executor(self.pool, self.ears.read, t.audio)
+        else:
+            if self.feeding:
+                await asyncio.wrap_future(self.feeding) if not asyncio.isfuture(self.feeding) else await asyncio.shield(self.feeding)
+            t.said = self.words or live
+        t.marks['words'] = self.now()
+        if not re.search(r'\w', t.said):
+            t.marks['empty'] = True
+            t.ready.set()
+            return
+        t.action, t.model = await self.brain.decide(t.said, t.before)
+        t.marks['model'] = self.now()
+        if t.action.get('do') == 'wait':
+            t.ready.set()
+            return
+        t.state, t.reply = self.desk.step(t.before, t.action, t.said)
+        await self.make_sound(t, t.reply.text)
+
+    async def answer(self, t):
+        """The turn is certain: save what has to be saved, and speak."""
+        while not t.ready.is_set() and not t.task.done():
+            await asyncio.sleep(.003)
+        if t.task.done() and not t.task.cancelled() and t.task.exception():
+            raise t.task.exception()
+        self.answering, self.idle_since = None, self.now()  # from here on it counts
+        if t.marks.get('empty'):
+            return
+        self.nudges = 0
+        self.send('text', dict(kind='said', text=t.said))
+        if t.action.get('do') == 'wait':
+            self.log.append(dict(said=t.said, action=t.action))
+            return
+        if t.reply.write:
+            try:
+                t.reply.write()
+                self.send('text', dict(kind='book'))
+            except Taken:  # another call got there first
+                t.task.cancel()
+                t.state, t.reply = self.desk.lost(t.before)
+                t.sound, t.task, t.ready = [], None, asyncio.Event()
+        self.state, self.last_turn = t.state, t
+        await self.speak(t)
+        await t.ready.wait()
+        await asyncio.sleep(0)
+        self.log.append(dict(said=t.said, action=t.action, reply=t.reply.text, act=t.reply.act, finished=t.finished, model=t.model,
+                             ended=t.ended, marks=t.marks, waiting=t.before.waiting))
+
+
+def warm_up(voice, desk):
+    """Say the sentences that never change once before the first call, so they are ready when needed."""
+    c = desk.c
+    for text in [desk.greeting().text, 'What day and time would you like?', 'What name is it for?', 'And your phone number?', 'Shall I book it?', 'Shall I cancel it?', 'Is that right?',
+                 'What name is the appointment under?', 'And the phone number on the booking?', 'Which day would you like to move it to?', 'Anything else?', "That's cancelled.",
+                 'Which would you like?', 'Would that work?', "So that's a ", "Sorry, I didn't catch that.", 'Which day would you like?', 'Okay, nothing is saved.', 'What should I change?',
+                 'Are you still there?', f"Thanks for calling {c['name']}.", 'Goodbye!', 'Let me just read that back.', *c['answers'].values(),
+                 *[f"So that's a {s['say']}," for s in c['services'].values()], 'That sounds like an emergency.', 'What do you need?', 'Of course.']:
+        for p in pieces(text):
+            voice.say(p)

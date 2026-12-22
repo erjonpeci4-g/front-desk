@@ -145,7 +145,7 @@ def test_shortcuts():
     assert shortcut('The first one, please.', o)['which'] == 'first'
     assert shortcut('The first of February.', o) is None and shortcut('Yes, but on Friday.', o) is None
     assert shortcut("Yep, that's correct.", State(waiting='confirm')) == {'do': 'yes'}
-    assert shortcut('Yes.', State(waiting='name')) is None
+    assert shortcut('Mhm.', State(waiting='name')) == {'do': 'wait'}
 
 
 def test_going_in_circles_hands_over():

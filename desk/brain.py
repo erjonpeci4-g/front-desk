@@ -60,6 +60,7 @@ Caller: "Does my plan cover this?" -> {"do":"ask","topic":"insurance"}
 Caller: "Should I take ibuprofen for this?" -> {"do":"medical"}
 Caller: "Can I just talk to someone?" -> {"do":"person"}
 Caller: "Sorry, what was that?" -> {"do":"repeat"}
+Caller: "Okay, go on." -> {"do":"repeat"}
 Caller: "Hold on, let me check my calendar." -> {"do":"wait"}"""
 
 SERVICES, STAFF = ['check-up', 'cleaning', 'filling', 'extraction', 'whitening', 'toothache'], ['lewis', 'novak', 'hannah', 'anyone']
@@ -73,6 +74,7 @@ PLAIN = {k: re.compile(rf"^(?:{v}[,. !]*)+(?:thanks|thank you|please)?[,. !]*$",
 BYE = re.compile(r"^((okay|ok|great|thanks|thank you( so much| very much)?|good)[,. !]*)*(bye|goodbye|bye bye|have a (good|nice) (day|one))[,. !]*$", re.I)
 
 
+BACKCHANNEL = re.compile(r"^(?:(?:m+[ -]?h+m+|mm+|hm+|uh[ -]?huh|mhm|aha|ah|oh|okay|ok|right|yeah|yep|yes|sure|i see|got it|alright|all right|great|good|cool)[,. !]*)+$", re.I)
 PICK = re.compile(r"^(?:(?:um|uh|okay|ok|yes|yeah|oh|let's|i'll|we'll|do|take|have|say|go|with|then|maybe|i think)[, ]*)*(?:the )?(first|second|earlier|later|last|former|latter)(?: one| time| option| slot)?"
                   r"(?:[, ]*(?:please|then|thanks|thank you|is|works|would be|sounds|be|good|fine|great|perfect|for me|better|best))*[. !]*$", re.I)
 
@@ -83,6 +85,8 @@ def shortcut(said, state):
         return {'do': 'yes'}
     if PLAIN['no'].match(said) and state.waiting in ('confirm', 'offer', 'more', 'book_visit', 'which'):
         return {'do': 'no'}
+    if BACKCHANNEL.match(said) and state.waiting not in ('confirm', 'offer', 'more', 'book_visit'):
+        return {'do': 'wait'}  # "mhm" is not an answer to "what name is it for?"
     if len(state.offered) == 2 and (m := PICK.match(said.strip())):
         return {'do': 'pick', 'which': 'first' if m[1].lower() in ('first', 'earlier', 'former') else 'second'}
     if BYE.match(said.strip()):

@@ -172,3 +172,21 @@ def test_silence_is_asked_about():
         await a.sound(.1)
         assert 'still there' in a.c.playing['turn'].reply.text
     run(f)
+
+
+def test_warm_sentences_are_kept_on_disk(tmp_path):
+    from desk.speech import pieces
+    desk = Desk(Book(':memory:'), lambda: NOW)
+
+    class Keeping(Voice):
+        made = 0
+
+        def say(self, text):
+            if text.strip() not in self.kept:
+                self.made += 1
+                self.kept[text.strip()] = super().say(text)
+            return self.kept[text.strip()]
+    a, b = Keeping(), Keeping()
+    C.warm_up(a, desk, tmp_path / 'v.npz')
+    C.warm_up(b, desk, tmp_path / 'v.npz')
+    assert a.made > 20 and b.made == 0 and list(a.kept) == list(b.kept)

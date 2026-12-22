@@ -459,8 +459,12 @@ class Call:
                              ended=t.ended, marks=t.marks, waiting=t.before.waiting))
 
 
-def warm_up(voice, desk):
-    """Say the sentences that never change once before the first call, so they are ready when needed."""
+def warm_up(voice, desk, file=None):
+    """Say the sentences that never change once before the first call, so they are ready when needed. With a file, that is done only once ever."""
+    if file and file.exists():
+        with np.load(file) as z:
+            voice.kept.update((str(t), z[f's{i}']) for i, t in enumerate(z['texts']))
+    known = len(voice.kept)
     c = desk.c
     for text in [desk.greeting().text, 'What day and time would you like?', 'What name is it for?', 'And your phone number?', 'Shall I book it?', 'Shall I cancel it?', 'Is that right?',
                  'What name is the appointment under?', 'And the phone number on the booking?', 'Which day would you like to move it to?', 'Anything else?', "That's cancelled.",
@@ -469,3 +473,5 @@ def warm_up(voice, desk):
                  *[f"So that's a {s['say']}," for s in c['services'].values()], 'That sounds like an emergency.', 'What do you need?', 'Of course.']:
         for p in pieces(text):
             voice.say(p)
+    if file and len(voice.kept) > known:
+        np.savez(file, texts=np.array(list(voice.kept)), **{f's{i}': x for i, x in enumerate(voice.kept.values())})

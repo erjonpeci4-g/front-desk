@@ -118,7 +118,7 @@ if __name__ == '__main__':
         if '--setup-only' in sys.argv:
             sys.exit()
         threading.Thread(target=open_page, daemon=True).start()
-        subprocess.run([PY, '-X', 'utf8', HERE / 'app.py'], cwd=HERE)
+        subprocess.run([PY, '-X', 'utf8', HERE / 'app.py', *sys.argv[1:]], cwd=HERE)
     except subprocess.CalledProcessError as e:
         sys.exit(f'This step failed: {" ".join(map(str, e.cmd))}')
     except OSError as e:

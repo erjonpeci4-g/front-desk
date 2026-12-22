@@ -1,6 +1,7 @@
 """The Front Desk app: one page, one call at a time over a WebSocket, everything on this computer.
 
 python app.py          http://127.0.0.1:8018   (start.py does this for you)
+python app.py --cpu    without a graphics card: it works, but answers slowly
 """
 import asyncio, json, random, sys
 from contextlib import asynccontextmanager
@@ -49,14 +50,14 @@ def load():
     if not model:
         raise RuntimeError('models missing')
     state['step'] = 'Loading the language model'
-    kit['llm'] = start_model(model, port=LLM_PORT, slots=2)
+    kit['llm'] = start_model(model, port=LLM_PORT, slots=2, extra=('--device', 'none') if '--cpu' in sys.argv else ())
     kit['brain'] = Brain(f'http://127.0.0.1:{LLM_PORT}')
     state['step'] = 'Loading the speech models'
     kit['ears'], kit['turn'], kit['voice'] = Ears(), TurnEnd(), Voice()
     state['step'] = 'Warming up the voice'
     kit['turn'](np.zeros(16000, np.float32))
     kit['ears'].read(np.zeros(16000, np.float32))
-    warm_up(kit['voice'], Desk(kit['book'], datetime.now))
+    warm_up(kit['voice'], Desk(kit['book'], datetime.now), HERE / 'data/voice.npz')
 
 
 @asynccontextmanager

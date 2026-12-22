@@ -21,6 +21,8 @@ from .calendar import Taken
 from .speech import RATE, Vad, pieces
 from .talk import State
 
+# A sentence that ends in one of these is not finished, whatever it sounds like.
+OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|can|could|would|i|it's|i'm|i'd|of|from|around|about|maybe|because|so|like)[,. ]*$", re.I)
 STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
 
 
@@ -242,11 +244,9 @@ class Call:
             self.speech_ms += ms
             if not self.talking and self.speech_ms >= (96 if self.playing else 64) and not (self.playing and np.sqrt(np.mean(block ** 2)) < 1.6 * self.echo_level):
                 self.begin()
-            if self.talking and self.quiet:
-                if self.turn and self.speech_ms >= 64:  # they were not finished after all
-                    self.drop_guess()
-                self.quiet = 0
-            self.last_sound = self.now()
+            if self.talking and self.speech_ms >= 64:  # a single click is not enough
+                self.drop_guess()                      # they were not finished after all
+                self.quiet, self.last_sound = 0., self.now()
         else:
             if p < .3:
                 self.speech_ms = 0
@@ -361,6 +361,8 @@ class Call:
             n = len(dates.digits(self.turn.said if self.turn and self.turn.said else self.words))
             if n:
                 return s.slow if n < 10 else s.quick
+        if OPEN.search(self.turn.said if self.turn and self.turn.said else self.words):
+            return s.slow
         p = self.turn.finished if self.turn else None
         return s.usual if p is None else s.quick if p > .8 else s.usual if p > .4 else s.slow
 

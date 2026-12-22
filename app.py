@@ -45,7 +45,9 @@ def fill(book):
 
 def load():
     from desk.speech import Ears, TurnEnd, Voice
-    model = next((HERE / 'models').glob('Qwen*.gguf'))
+    model = next((HERE / 'models').glob('Qwen*.gguf'), None)
+    if not model:
+        raise RuntimeError('models missing')
     state['step'] = 'Loading the language model'
     kit['llm'] = start_model(model, port=LLM_PORT, slots=2)
     kit['brain'] = Brain(f'http://127.0.0.1:{LLM_PORT}')
@@ -69,8 +71,8 @@ async def life(app):
             await kit['brain'].warm()
             state.update(ready=True, step='')
         except (Exception, SystemExit) as e:
-            state['step'] = f'Could not start: {e}'
-            print(state['step'], file=sys.stderr)
+            state['step'] = 'Could not start. Close this and run start.py again.'
+            print('Could not start:', repr(e), file=sys.stderr)
     task = asyncio.create_task(get_ready())
     yield
     task.cancel()

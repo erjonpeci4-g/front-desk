@@ -1,0 +1,157 @@
+"""The live call with stand-ins for every model: a loud block is speech, and the words are whatever the test says they are."""
+import asyncio
+from datetime import datetime
+
+import numpy as np
+import pytest
+
+from desk import call as C
+from desk.calendar import Book
+from desk.talk import Desk
+
+NOW = datetime(2027, 1, 11, 8)
+
+
+class Ears:
+    words, slow = '', 0
+
+    def stream(self):
+        return object()
+
+    def feed(self, stream, x):
+        return self.words
+
+    def read(self, x):
+        return self.words
+
+
+class Voice:
+    rate = 24000
+
+    def __init__(self):
+        self.kept = {}
+
+    def say(self, text):
+        return np.ones(int(len(text) * .06 * self.rate), np.int16)
+
+
+class Brain:
+    async def decide(self, said, state):
+        return ({'do': 'yes'} if said == 'Yes.' else {'do': 'book', 'service': 'cleaning'}), {'ms': 0}
+
+
+class Line:
+    """Runs a call in real time, sped up by nothing: tests are kept to a second or two."""
+
+    def __init__(self, finished=.95, **settings):
+        self.book, self.out, self.ears = Book(':memory:'), [], Ears()
+        self.c = C.Call(Desk(self.book, lambda: NOW), Brain(), self.ears, lambda x: finished, Voice(), lambda k, *a: self.out.append((k, *a)), C.Settings(**settings))
+        self.c.vad = lambda b: float(np.abs(b).max() > .1)
+
+    async def sound(self, seconds, loud=0., play=1.):
+        for _ in range(int(seconds / .02)):
+            if self.c.playing:
+                self.c.played(int(min(self.c.playing['total'], self.c.position + 480 * play)))
+            await self.c.hear(np.full(320, loud, np.float32))
+            await asyncio.sleep(.02)
+
+    def kinds(self):
+        return [a[0]['kind'] for k, *a in self.out if k == 'text']
+
+    async def greeted(self):
+        await self.c.start()
+        await self.sound(.6, play=1000)
+        assert not self.c.playing
+
+
+def run(f):
+    asyncio.run(f())
+
+
+def test_answers_soon_after_they_stop():
+    async def f():
+        a = Line(); await a.greeted()
+        a.ears.words = 'A cleaning, please.'
+        await a.sound(.5, .5); await a.sound(.6)
+        assert a.c.playing and a.c.log[0]['said'] == 'A cleaning, please.'
+        m = a.c.log[0]
+        assert .2 < m['marks']['first_sound'] - m['ended'] < .5
+    run(f)
+
+
+def test_a_pause_in_the_middle_does_not_end_the_turn():
+    async def f():
+        a = Line(finished=.1); await a.greeted()
+        a.ears.words = 'A cleaning'
+        await a.sound(.4, .5); await a.sound(.6)
+        assert not a.c.playing and not a.c.log
+        a.ears.words = 'A cleaning on Friday.'
+        await a.sound(.4, .5); await a.sound(1.7)
+        assert [t['said'] for t in a.c.log] == ['A cleaning on Friday.']
+    run(f)
+
+
+@pytest.mark.parametrize('words, stops', [('Mhm.', False), ('Okay.', False), ("I'm the automated", False), ('Wait, actually', True), ('Can I ask something', True)])
+def test_what_stops_us(words, stops):
+    async def f():
+        a = Line(); await a.c.start(); await a.sound(.8)
+        a.ears.words = words
+        await a.sound(.4, .5); await a.sound(.6)
+        assert ('stop' in a.kinds()) == stops
+        assert 'duck' in a.kinds()
+        if stops:
+            heard = next(x[0] for k, *x in a.out if k == 'text' and x[0]['kind'] == 'heard')
+            full = a.c.desk.greeting().text
+            assert heard['cut'] and full.startswith(heard['text']) and len(heard['text']) < len(full)
+        else:
+            assert a.c.playing or 'heard' in a.kinds()
+            assert not a.c.ducked
+    run(f)
+
+
+def test_an_open_sentence_is_waited_for():
+    async def f():
+        a = Line(finished=.99); await a.greeted()  # the sound says finished, the words say not
+        a.ears.words = 'Can I move it to'
+        await a.sound(.4, .5); await a.sound(.8)
+        assert not a.c.playing and not a.c.log
+    run(f)
+
+
+def test_nothing_is_saved_on_a_guess():
+    """They say yes, then go on before the turn is certain: the booking must not have been written."""
+    async def f():
+        a = Line(finished=.1); await a.greeted()
+        wrote = []
+        step = a.c.desk.step
+
+        def spy(*x):
+            s, r = step(*x)
+            r.write = lambda: wrote.append(1)
+            return s, r
+        a.c.desk.step = spy
+        a.ears.words = 'Yes.'
+        await a.sound(.3, .5); await a.sound(.5)
+        assert a.c.turn and a.c.turn.reply and not wrote
+        a.ears.words = 'Yes, but not on Friday.'
+        await a.sound(.3, .5)
+        assert not a.c.turn and not wrote
+    run(f)
+
+
+def test_typing_works_without_sound():
+    async def f():
+        a = Line(); await a.c.start()
+        await a.c.typed('A cleaning, please.')
+        await asyncio.sleep(.1)
+        assert a.c.log[0]['said'] == 'A cleaning, please.' and a.c.playing
+    run(f)
+
+
+def test_silence_is_asked_about():
+    async def f():
+        a = Line(); await a.greeted()
+        a.c.idle_since -= 10
+        await a.sound(.1)
+        assert 'still there' in a.c.playing['turn'].reply.text
+    run(f)

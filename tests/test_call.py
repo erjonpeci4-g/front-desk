@@ -139,6 +139,23 @@ def test_nothing_is_saved_on_a_guess():
     run(f)
 
 
+def test_looking_ahead_makes_the_next_words_and_saves_nothing():
+    async def f():
+        a = Line(); await a.greeted()
+        s = a.c.state
+        s.task, s.service, s.name, s.waiting = 'book', 'cleaning', 'Emma Dixon', 'phone'
+        s.slot = a.book.free('cleaning', [datetime(2027, 1, 14).date()])[0]
+        made = []
+        a.c.voice.say = lambda t: made.append(t) or np.ones(10, np.int16)
+        from desk.talk import Reply
+        r = Reply('And your phone number?', 'phone')
+        s.reply, s.last = r, r.text
+        await a.c.look_ahead(C.Turn(np.zeros(0), 0, reply=r, state=s))
+        assert any('cleaning' in m for m in made), made
+        assert not a.book.rows("select * from appointments where name = 'Emma Dixon'")
+    run(f)
+
+
 def test_typing_works_without_sound():
     async def f():
         a = Line(); await a.c.start()

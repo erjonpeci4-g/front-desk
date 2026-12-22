@@ -91,7 +91,7 @@ def shortcut(said, state):
         return {'do': 'pick', 'which': 'first' if m[1].lower() in ('first', 'earlier', 'former') else 'second'}
     if BYE.match(said.strip()):
         return {'do': 'bye'}
-    if state.waiting == 'phone' and len(dates.digits(said)) >= 7 and not re.search(r'\b(no|wait|actually|name)\b', said, re.I):
+    if state.waiting == 'phone' and len(dates.digits(said)) >= 4 and not re.search(r'\b(no|wait|actually|name)\b', said, re.I):
         return {'do': 'set'}
 
 

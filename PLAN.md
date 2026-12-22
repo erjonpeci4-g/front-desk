@@ -1,0 +1,47 @@
+# Front Desk: plan, decisions and results
+
+**Niche:** small clinics and salons that miss calls while they work.
+**Goal:** a voice receptionist in the browser that books, moves and cancels visits in normal conversation, can be interrupted, and starts to reply in under about a second. English, everything on one laptop, no phone number, nothing paid.
+
+## Steps
+
+1. Appointment book, dates and dialogue in code, with tests
+2. Simulated callers: 60 for practice, 120 kept apart for the final score
+3. Baseline: record, transcribe, answer, speak, with the same models
+4. The live pipeline, tuned on the practice callers only
+5. Final score once on the 120, then each part switched off in turn
+6. App, installer, handoff
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| The model never writes to the book and never says a date. It picks one action from a grammar built for that turn, with day, time and name copied from the caller's words | A 1.7B model is good at "what do they want" and poor at calendars. Code turns "next Thursday" into a date, finds free times, and refuses double bookings with a primary key in SQLite |
+| Replies are sentences from code, not from the model | They can be checked, they never invent a price or a free slot, and frequent ones can be kept ready as sound |
+| Qwen3-1.7B at 4 bits through llama.cpp (Vulkan) | About 230 ms a turn with the prompt kept in memory, 1.1 GB, runs on any graphics card |
+| Speech recognition, turn detection and voice on the processor | They are fast enough there, and the graphics card is left to the language model |
+| Two recognisers: a small streaming one while they talk, a careful one over the finished sentence | The first drives live words and interruptions, the second gets names and numbers right |
+| First streaming model tried (Nemotron 0.6B, 160 ms steps) was dropped | 160 to 216 ms of work for every 160 ms of sound on this processor. The 80 ms Fast Conformer needs less than a tenth of the time |
+| Kroko streaming model not used | Licence unclear ("other") |
+| WebSocket, not WebRTC | Browser and server are on the same computer, so there is no network loss to recover from. The browser's own echo cancellation is still used |
+| Work starts on a guess after 160 ms of silence, nothing is saved until the turn is certain | This is where most of the delay goes away. If they go on talking the guess is thrown away |
+| A sentence that ends in "to", "my", "the" is not finished | The turn detector misses some of these: the synthetic voices let their tone fall at a cut |
+| Emergencies are caught by words in code as well as by the model | It must not depend on a small model |
+| Name and phone must both match before anything is said about a booking | Otherwise anyone could ask who has an appointment |
+
+## Models and data
+
+| What | Source | Size | Licence |
+|---|---|---|---|
+| Qwen3-1.7B Q4_K_M | Hugging Face `unsloth/Qwen3-1.7B-GGUF` | 1.1 GB | Apache 2.0 |
+| llama.cpp b13602, Vulkan | GitHub `ggml-org/llama.cpp` | 29 MB | MIT |
+| Fast Conformer streaming, 80 ms | `csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8` (from NVIDIA) | 131 MB | CC BY 4.0 |
+| Parakeet TDT 0.6B v2 int8 | `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (from NVIDIA) | 661 MB | CC BY 4.0 |
+| Silero VAD v5 | GitHub `k2-fsa/sherpa-onnx` | 2 MB | MIT |
+| Smart Turn v3.2 | `pipecat-ai/smart-turn-v3` | 8 MB | BSD 2-Clause |
+| Kokoro-82M | `csukuangfj/kokoro-multi-lang-v1_0` | 330 MB | Apache 2.0 |
+| Piper LibriTTS-R, callers only | `csukuangfj/vits-piper-en_US-libritts_r-medium` | 79 MB | CC BY 4.0 (LibriTTS-R) |
+| Cafe noise, evaluation only | DEMAND, Zenodo 1227121 | 1 channel | CC BY 4.0 |
+| sherpa-onnx 1.13.8 | PyPI | 19 MB | Apache 2.0, contains espeak-ng (GPL 3) |
+
+The callers' voices are published synthetic voices. No voice was cloned.

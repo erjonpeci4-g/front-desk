@@ -28,10 +28,11 @@ SETTINGS = {
     'fixed-wait': Settings(turn_model=False),
     'whole-reply': Settings(pieces=False),
     'nothing-kept': Settings(keep=False),
+    'no-looking-ahead': Settings(ahead=False),
     'live-words-only': Settings(careful=False),
     'any-sound-stops': Settings(barge='any'),
     'assume-all-heard': Settings(heard_only=False),
-    'baseline': Settings(guess_early=False, turn_model=False, pieces=False, keep=False, barge='off', heard_only=False),
+    'baseline': Settings(guess_early=False, turn_model=False, pieces=False, keep=False, ahead=False, barge='off', heard_only=False),
 }
 
 
@@ -257,7 +258,7 @@ async def run_call(c, kit, setting, record=False):
 
 
 def kit_for(settings):
-    kit = dict(ears=Ears(), turn=TurnEnd(), voice=Voice(), mouth=Mouth(), bed=noise_bed(), brain=Brain())
+    kit = dict(ears=Ears(careful=any(s != 'live-words-only' for s in settings)), turn=TurnEnd(), voice=Voice(), mouth=Mouth(), bed=noise_bed(), brain=Brain())
     if any(s.startswith('baseline') for s in settings):
         from evals.naive import Naive
         kit['naive'] = Naive()
@@ -277,7 +278,7 @@ async def main():
     kit['turn'](np.zeros(RATE, np.float32))
     from desk.call import warm_up
     warm_up(kit['voice'], Desk(callers.setup(callers.make('dev')[0]), lambda: callers.NOW))
-    cs = [c for c in callers.make(a.split) if a.only in (None, c.kind)][:a.first]
+    cs = [c for c in callers.make(a.split) if a.only is None or c.kind in a.only.split(',') or c.id in a.only.split(',')][:a.first]
     (ROOT / 'evals/results').mkdir(exist_ok=True)
     for setting in a.settings:
         f = ROOT / f'evals/results/{a.split}-{setting}.jsonl'

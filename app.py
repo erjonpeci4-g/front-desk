@@ -17,7 +17,7 @@ from desk.brain import Brain
 from desk.calendar import CLINIC, DAYS, Book, Taken, minutes
 from desk.call import Call, Settings, warm_up
 from desk.talk import Desk
-from evals.serve import start as start_model
+from desk.llm import start as start_model
 
 HERE = Path(__file__).resolve().parent
 PORT, LLM_PORT = 8018, 8033

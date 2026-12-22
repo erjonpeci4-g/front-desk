@@ -218,7 +218,8 @@ TIME_GLUE = {'in', 'the', 'at', 'around', 'about', 'after', 'before', 'past', 't
 
 def spot(said):
     """The phrases in a sentence that name a day, and those that name a time. The model may only choose among these."""
-    words = re.findall(r"[\w':.-]*\w", said.replace('’', "'"))
+    said = re.sub(r'\bgood (morning|afternoon|evening)\b', 'hello', said.replace('’', "'"), flags=re.I)  # a greeting, not a time
+    words = re.findall(r"[\w':.-]*\w", said)
     low = [w.lower() for w in words]
     ends = [bool(re.match(r'\s*[,.;!?]', said[p:p + 2])) for p in _ends(said, words)]
     nth_word = lambda w: bool(re.fullmatch(r'\d{1,2}(st|nd|rd|th)', w)) or any(p in ORDINALS and p != 'second' for p in w.split('-')) or w == 'second'

@@ -153,3 +153,12 @@ def test_going_in_circles_hands_over():
     c(dict(do='book', service='cleaning', day='Thursday', time='two thirty'), 'x')
     c(dict(do='set', time='two thirty'), 'x')
     assert 'call you back' in c(dict(do='set', time='two thirty'), 'x').text
+
+
+def test_never_promises_a_call_on_half_a_number():
+    from desk.calendar import Book
+    d = Desk(Book(':memory:'), lambda: datetime(2027, 1, 11, 8))
+    s = State(task='book', service='cleaning', waiting='phone', name='Emma Dixon')
+    for _ in range(3):
+        s, r = d.step(s, {'do': 'set'}, 'two oh two, five five five')
+    assert 'call you back' not in r.text and 'nothing is booked' in r.text and r.write

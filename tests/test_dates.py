@@ -72,3 +72,9 @@ def test_digits():
     ('As soon as possible please', ['As soon as possible'], []), ('Leon Fischer.', [], []), ('Anything else on the', [], []), ('Can I come in', [], []), ('February 3 at 11', ['February 3'], ['11'])])
 def test_spot(said, days, times):
     assert dates.spot(said) == (days, times)
+
+
+def test_a_greeting_is_not_a_time():
+    assert dates.spot('Good morning, can I book a check-up?') == ([], [])
+    days, times = dates.spot('Good morning, is Friday morning free?')
+    assert 'Friday' in days[0] and 'morning' in times[0]

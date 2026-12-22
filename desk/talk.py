@@ -191,6 +191,12 @@ class Desk:
         return Reply(f'Thank you. Someone will call you back on {say_phone(phone)}. Anything else?', 'more',
                      write=lambda: self.book.message(name, phone, why, now), act='handover')
 
+    def unheard(self, s, phone):
+        """The number cannot be made out. Say so: promising to call back on half a number would be a lie."""
+        name, now, s.task = s.name, self.clock(), None
+        return Reply("I'm sorry, I can't make out the number, so nothing is booked. Please call again from a quieter place, or visit the front desk. Anything else?", 'more',
+                     write=lambda: self.book.message(name, f'{phone} (not complete)', 'the phone number could not be heard', now), act='handover')
+
     # ---- booking, moving, cancelling
     def details(self, s, a, said, phone=''):
         """Take in whatever was said, then ask for the next thing that is missing."""
@@ -200,16 +206,15 @@ class Desk:
             s.service = a['service']
         if a.get('staff'):
             s.staff = a['staff'] if a['staff'] != 'anyone' else None
-        if a.get('name'):
-            s.name = re.sub(r"[^\w' -]", '', a['name']).strip().title()
+        if a.get('name') and len(name := re.sub(r"[^\w' -]", '', a['name']).strip()) > 1:
+            s.name = name.title()
         if len(phone) >= 7 or s.waiting == 'phone' and phone:
             if len(phone) == 10:
                 s.phone = phone
             else:
                 s.tries += 1
                 if s.tries >= 3:
-                    s.phone = s.phone or phone
-                    return self.person(s, said)
+                    return self.unheard(s, phone)
                 return Reply(f"I heard {len(phone)} digits, and I need ten. Could you say the whole number again?", 'phone', act='ask')
         if a.get('old_day') and moving:
             s.old_day = dates.day(a['old_day'], self.clock().date())

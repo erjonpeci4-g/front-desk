@@ -26,6 +26,10 @@ OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|
 STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
 
 
+LIKELY = {'confirm': [({'do': 'yes'}, 'Yes.')], 'offer': [({'do': 'yes'}, 'Yes.'), ({'do': 'pick', 'which': 'first'}, 'The first one.'), ({'do': 'pick', 'which': 'second'}, 'The second one.')],
+          'book_visit': [({'do': 'yes'}, 'Yes.')], 'phone': [({'do': 'set'}, '202 555 0100')], 'more': [({'do': 'no'}, 'No.')]}
+
+
 @dataclass
 class Settings:
     guess_early: bool = True      # start on the reply at the first short pause
@@ -33,6 +37,7 @@ class Settings:
     careful: bool = True          # second pass of speech recognition over the finished sentence
     pieces: bool = True           # speak the first piece while the rest is being made
     keep: bool = True             # reuse the sound of sentences said before
+    ahead: bool = True            # make the first words of likely next replies while the caller is still talking
     barge: str = 'words'          # 'words': tell "mhm" and echo from a real interruption, 'any': stop at any sound, 'off': never stop
     heard_only: bool = True       # after an interruption, remember only what was heard
     fixed_wait: float = .8        # seconds of silence that end a turn when there is no turn model
@@ -78,7 +83,7 @@ class Call:
         self.ducked, self.over = False, False
         self.log = []                            # one entry per turn, with every timing
         self.events = []                         # interruptions, and sounds that were ignored
-        self.speaker = None
+        self.speaker = self.future = None
         self.answering = None                    # (turn, task): decided, but nothing said or saved yet
         self.echo_level = 0.                     # how loud our own voice comes back
         self.idle_since, self.nudges = None, 0
@@ -140,6 +145,22 @@ class Call:
             await asyncio.sleep(.005)
         playing['done'] = True
         self.send('text', dict(kind='all_sent'))
+        if self.set.ahead and self.set.keep:
+            self.future = asyncio.create_task(self.look_ahead(turn))
+
+    async def look_ahead(self, turn):
+        """The next reply can often be known now: try the likely answers, which saves nothing, and make the first words of each."""
+        state = self.desk.heard(turn.state, turn.reply, turn.reply.text)
+        for action, said in LIKELY.get(turn.reply.waiting, ()):
+            try:
+                _, r = self.desk.step(state, action, said)
+            except Exception:  # a guess that makes no sense here
+                continue
+            for p in pieces(r.text)[:2]:
+                if self.turn or self.answering:
+                    return  # the real one is being made, stay out of its way
+                if p.strip() not in self.voice.kept:
+                    await asyncio.get_running_loop().run_in_executor(self.pool, self.voice.say, p)
 
     def heard_text(self):
         """The words that have really come out of their loudspeaker."""
@@ -197,7 +218,7 @@ class Call:
         self.answering = (t, asyncio.create_task(self.answer(t)))
 
     def close(self):
-        for task in (self.speaker, self.turn and self.turn.task, self.answering and self.answering[1]):
+        for task in (self.speaker, self.future, self.turn and self.turn.task, self.answering and self.answering[1]):
             if task:
                 task.cancel()
         self.pool.shutdown(wait=False)
@@ -388,7 +409,8 @@ class Call:
         else:
             if self.feeding:
                 await asyncio.wrap_future(self.feeding) if not asyncio.isfuture(self.feeding) else await asyncio.shield(self.feeding)
-            t.said = self.words or live
+            # the live model holds its last words back until it hears more: silence lets them out
+            t.said = await loop.run_in_executor(self.live, self.ears.feed, self.stream, np.zeros(int(RATE * .5), np.float32)) or live
         t.marks['words'] = self.now()
         if not re.search(r'\w', t.said):
             t.marks['empty'] = True

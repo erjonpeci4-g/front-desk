@@ -18,7 +18,7 @@
 |---|---|
 | The model never writes to the book and never says a date. It picks one action from a grammar built for that turn, with day, time and name copied from the caller's words | A 1.7B model is good at "what do they want" and poor at calendars. Code turns "next Thursday" into a date, finds free times, and refuses double bookings with a primary key in SQLite |
 | Replies are sentences from code, not from the model | They can be checked, they never invent a price or a free slot, and frequent ones can be kept ready as sound |
-| Qwen3-1.7B at 4 bits through llama.cpp (Vulkan) | About 230 ms a turn with the prompt kept in memory, 1.1 GB, runs on any graphics card |
+| Qwen3-1.7B at 4 bits through llama.cpp (Vulkan) | About 230 ms a turn with the prompt kept in memory, 1.4 GB, runs on any graphics card |
 | Speech recognition, turn detection and voice on the processor | They are fast enough there, and the graphics card is left to the language model |
 | Two recognisers: a small streaming one while they talk, a careful one over the finished sentence | The first drives live words and interruptions, the second gets names and numbers right |
 | First streaming model tried (Nemotron 0.6B, 160 ms steps) was dropped | 160 to 216 ms of work for every 160 ms of sound on this processor. The 80 ms Fast Conformer needs less than a tenth of the time |
@@ -34,7 +34,7 @@
 
 | What | Source | Size | Licence |
 |---|---|---|---|
-| Qwen3-1.7B Q4_K_M | Hugging Face `unsloth/Qwen3-1.7B-GGUF` | 1.1 GB | Apache 2.0 |
+| Qwen3-1.7B Q4_K_M | Ollama public registry, `qwen3:1.7b`, checksum in `start.py` | 1.4 GB | Apache 2.0 |
 | llama.cpp b13602, Vulkan | GitHub `ggml-org/llama.cpp` | 29 MB | MIT |
 | Fast Conformer streaming, 80 ms | `csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8` (from NVIDIA) | 131 MB | CC BY 4.0 |
 | Parakeet TDT 0.6B v2 int8 | `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (from NVIDIA) | 661 MB | CC BY 4.0 |
@@ -46,3 +46,12 @@
 | sherpa-onnx 1.13.8 | PyPI | 19 MB | Apache 2.0, contains espeak-ng (GPL 3) |
 
 The callers' voices are published synthetic voices. No voice was cloned.
+
+Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), Kokoro int8 (114 MB, slower than full precision here), Piper LJSpeech high (114 MB, public domain).
+
+## What practice calls taught (before the test set was touched)
+
+- Both recognisers drop one of three quickly repeated digits ("five five five"), and every reserved fictional US number contains 555. Asked to say it one digit at a time, 9 of 10 numbers were right, against 6 of 10 at first try. So that is what the receptionist asks when digits are missing, and the simulated callers answer the way people do.
+- The recogniser writes times as "2.30" and "1130" and splits "to morrow". The date reader accepts all three.
+- "Fischer" and "Fisher" cannot be told apart by ear. Names are judged by sound, not spelling, for us and for the baseline.
+- Whoever holds the graphics card, other programs can still use the processor, where the speech models run. Every simulated call records that load first.

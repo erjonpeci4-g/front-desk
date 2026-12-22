@@ -78,3 +78,8 @@ def test_a_greeting_is_not_a_time():
     assert dates.spot('Good morning, can I book a check-up?') == ([], [])
     days, times = dates.spot('Good morning, is Friday morning free?')
     assert 'Friday' in days[0] and 'morning' in times[0]
+
+
+def test_a_time_written_with_a_dot():
+    days, times = dates.spot('Could we do January 15th at 2.30?')
+    assert days == ['January 15th'] and dates.clock(times[0]).start == 870

@@ -100,7 +100,7 @@ def summary(split, setting):
         a = kinds.setdefault(c['kind'], [0, 0])
         a[0] += c['ok']
         a[1] += 1
-    return dict(calls=len(calls), right=sum(c['ok'] for c in calls), right_share=round(ok(calls), 3), right_range=span(calls, ok),
+    return dict(calls=len(calls), busy=[round(float(np.percentile([c.get('busy', 0) for c in calls], q)), 2) for q in (50, 95)], right=sum(c['ok'] for c in calls), right_share=round(ok(calls), 3), right_range=span(calls, ok),
                 delay_p50=round(p(50, delay)(calls), 3), delay_p50_range=span(calls, p(50, delay)), delay_p95=round(p(95, delay)(calls), 3), delay_p95_range=span(calls, p(95, delay)),
                 turns=sum(len(c['delays']) for c in calls), under_1s=round(float(np.mean([d < 1 for c in calls for d in c['delays']])), 3),
                 stages_ms=stages(calls), interruptions=interruptions(calls), heard=words_right(calls, split), gaps_s=round(sum(c['underrun'] for c in calls), 1),

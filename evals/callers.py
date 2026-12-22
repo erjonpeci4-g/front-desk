@@ -231,7 +231,7 @@ class Mind:
         if re.search(r'name', t):
             return L['name']
         if re.search(r'phone|number|digits', t):
-            return L['phone']
+            return self.slowly() if re.search(r'slow|digit at a time|one by one|again|repeat|digits', t) else L['phone']
         if re.search(r"what (day|time|date)|which day|when |day and time|what should i change|day would|time would|date", t):
             if L.get('bad'):
                 if self.asked:
@@ -248,6 +248,10 @@ class Mind:
         if re.search(r"go ahead|take your time|i'm listening|how can i help|yes\?|help you", t):
             return L['open']
         return 'Sorry, could you repeat that?'
+
+    def slowly(self):
+        """Asked again, people read a number out digit by digit."""
+        return ', '.join(DIGIT[d] for d in self.c.phone) + '.'
 
     def choose(self, days, times, t):
         """Two times were read out. Take the one they wanted if it is there, else one of them if any will do."""
@@ -276,7 +280,7 @@ class Mind:
             return L['change']
         digits = re.sub(r'\D', '', ' '.join(re.findall(r'\d{3}[-. )]*\d{3}[-. ]*\d{4}', text)))
         if digits and digits != c.phone:
-            return 'No, the number is wrong. ' + L['phone']
+            return 'No, the number is wrong. ' + self.slowly()
         m = re.search(r'for ([A-Z][\w\'-]+ [A-Z][\w\'-]+)', text)
         if m and alike(m[1], c.name) < .75 and not re.search(r'Doctor|January|February|Hannah', m[1]):
             return f'No, the name is {c.name}.'

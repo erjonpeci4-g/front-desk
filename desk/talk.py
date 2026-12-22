@@ -215,7 +215,7 @@ class Desk:
                 s.tries += 1
                 if s.tries >= 3:
                     return self.unheard(s, phone)
-                return Reply(f"I heard {len(phone)} digits, and I need ten. Could you say the whole number again?", 'phone', act='ask')
+                return Reply(f"I heard {len(phone)} digits, and I need ten. Could you say it slowly, one digit at a time?", 'phone', act='ask')
         if a.get('old_day') and moving:
             s.old_day = dates.day(a['old_day'], self.clock().date())
         day, time = a.get('day') or '', a.get('time') or ''

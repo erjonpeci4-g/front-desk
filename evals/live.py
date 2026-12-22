@@ -60,6 +60,20 @@ class Mouth:
         return self.made[key]
 
 
+def busy(seconds=1.):
+    """How much of the processor other programs are using right now, 0 to 1. Asked between calls, when we do nothing."""
+    import ctypes
+    def read():
+        t = [ctypes.c_ulonglong() for _ in range(3)]
+        ctypes.windll.kernel32.GetSystemTimes(*map(ctypes.byref, t))
+        return [x.value for x in t]
+    a = read()
+    time.sleep(seconds)
+    b = read()
+    idle, total = b[0] - a[0], b[1] - a[1] + b[2] - a[2]
+    return round(1 - idle / total, 2) if total else 0.
+
+
 def noise_bed():
     with wave.open(str(ROOT / 'data/noise/PCAFETER/ch01.wav')) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
@@ -279,6 +293,7 @@ async def main():
     p.add_argument('--first', type=int)
     p.add_argument('--voice', default='kokoro', help="kokoro, or the number of a Piper voice")
     p.add_argument('--tag', default='', help='added to the name of the results file')
+    p.add_argument('--quiet', type=int, default=0, help='wait up to this many times 5 s for other programs to calm down')
     p.add_argument('--minutes', type=float, default=80)
     a = p.parse_args()
     kit, start = kit_for(a.settings, a.voice), time.time()
@@ -297,7 +312,14 @@ async def main():
             if time.time() - start > a.minutes * 60:
                 print('time is up, run again to go on')
                 return
+            before = busy()
+            for _ in range(a.quiet):  # delays are only worth measuring on a quiet laptop
+                if before < .3:
+                    break
+                await asyncio.sleep(4)
+                before = busy()
             r, _ = await run_call(c, kit, setting)
+            r['busy'] = before
             with open(f, 'a', encoding='utf-8') as out:
                 out.write(json.dumps(r) + '\n')
             print(f"{setting} {c.id} {c.kind:11} {'ok  ' if r['ok'] else 'MISS'} {r['why']:30} delays {r['delays']} {r['seconds']} s", flush=True)

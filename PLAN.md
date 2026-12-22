@@ -55,3 +55,16 @@ Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), 
 - The recogniser writes times as "2.30" and "1130" and splits "to morrow". The date reader accepts all three.
 - "Fischer" and "Fisher" cannot be told apart by ear. Names are judged by sound, not spelling, for us and for the baseline.
 - Whoever holds the graphics card, other programs can still use the processor, where the speech models run. Every simulated call records that load first.
+- Our own echo is recognised by its sound, not only its words: the recogniser turns it into odd words ("so i", "idea") that looked like interruptions. Unit tested; not yet confirmed in whole calls.
+- A single word is not accepted as a name at first ("Emma Dixon" was once heard as "Emerged"): it asks for first and last name.
+
+## Where it stands (22 Dec 2026, 14:05) and what is next
+
+Practice only, no timings valid: 60/60 as clean text. With sound, on the processor-only model and before the last two fixes: 5 of the first 7 calls right (misses: dev-001 wrong name, dev-030 echo). The baseline has no valid number yet: its first run (1/60) repeated its greeting because of our prompt, which was then corrected. The 120 test callers have never been scored.
+
+1. `batch.py` (local, not in Git) waits for the card through `gpu.py` and runs `todo.txt`: baseline as text, then 22 practice calls with sound for each of two voices (Kokoro, Piper 27). Results: `batch/*.log`, `evals/results/dev-*.jsonl`, read with `python -m evals.report dev full full-p27`. It resumes when started again.
+2. Rerun dev-001 and dev-030, choose the voice by reply delay on a quiet laptop, tune on the 60 practice callers only.
+3. Write the final settings here, then score the 120 test calls once: `full` and `baseline`. Switch parts off one at a time on the practice callers.
+4. `python -m evals.record <id>` for the example call, then try it, and a spoken call, on the page.
+5. Fill in SKILLS.md, write README.md, run `make_zip.py` and test it from an empty folder (ship `data/voice.npz` in it), make `handoff/`.
+6. Remove the `front-desk-cpu` entry from the Desktop `.claude/launch.json` when done.

@@ -37,6 +37,7 @@ class State:
     stuck: int = 0            # turns in a row that led nowhere
     same: int = 0             # times in a row we said the same thing
     tries: int = 0            # phone numbers that did not work out
+    full_asked: bool = False  # asked once for first and last name
     last: str = ''            # the last thing we said, as far as it was heard
     reply: object = None
     note: str = ''
@@ -255,6 +256,9 @@ class Desk:
         """The next missing thing, or the read-back when nothing is missing."""
         if s.task == 'person':
             return self.person(s, s.day_said)
+        if s.name and ' ' not in s.name and not s.full_asked:  # half a name, or a word that was misheard
+            s.name, s.full_asked = None, True
+            return Reply(join(note, 'Could I have your first and last name, please?'), 'name', act='ask')
         if s.task in ('move', 'cancel') and not s.appt:
             if not s.name:
                 return Reply(join(note, 'What name is the appointment under?'), 'name', act='ask')

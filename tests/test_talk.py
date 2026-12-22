@@ -170,3 +170,12 @@ def test_a_handover_says_what_they_wanted():
     s = State(task='book', service='cleaning', phone='2025550120', name='Emma Dixon')
     d.person(s, '202 555 0120').write()
     assert book.rows('select * from messages')[0]['reason'] == 'Wanted to book a cleaning'
+
+
+def test_half_a_name_is_asked_for_again_once():
+    d = Desk(Book(':memory:'), lambda: datetime(2027, 1, 11, 8))
+    s = State(task='cancel', waiting='name')
+    s, r = d.step(s, {'do': 'set', 'name': 'emerged'}, 'It emerged.')
+    assert 'first and last name' in r.text and r.waiting == 'name'
+    s, r = d.step(s, {'do': 'set', 'name': 'Cher'}, 'Cher.')
+    assert s.name == 'Cher' and r.waiting == 'phone'

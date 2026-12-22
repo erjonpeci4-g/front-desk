@@ -229,7 +229,8 @@ class Mind:
         if re.search(r'which one|which would you|would (that|either|any of)|\bor\b .*\?|do (any|either)|prefer', t) and len(times) >= 1 and not re.search(r'(your|what|whose) name|phone', t):
             return self.choose(days, times, t)
         if re.search(r'name', t):
-            return L['name']
+            self.named = getattr(self, 'named', 0) + 1
+            return L['name'] if self.named == 1 else c.name + '.'
         if re.search(r'phone|number|digits', t):
             return self.slowly() if re.search(r'slow|digit at a time|one by one|again|repeat|digits', t) else L['phone']
         if re.search(r"what (day|time|date)|which day|when |day and time|what should i change|day would|time would|date", t):
@@ -283,6 +284,9 @@ class Mind:
             return 'No, the number is wrong. ' + self.slowly()
         m = re.search(r'for ([A-Z][\w\'-]+ [A-Z][\w\'-]+)', text)
         if m and alike(m[1], c.name) < .75 and not re.search(r'Doctor|January|February|Hannah', m[1]):
+            return f'No, the name is {c.name}.'
+        one = re.search(r'for ([A-Z][a-z]+), on \d', text)  # only half a name, or a wrong word
+        if one and one[1] not in c.name:
             return f'No, the name is {c.name}.'
         want = c.old if c.task == 'cancel' else c.at
         if want:

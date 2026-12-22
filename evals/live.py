@@ -238,7 +238,9 @@ class Phone:
         self.echo_line = np.concatenate([self.echo_line, to_rate(out, OUT, RATE)[:self.TICK]])[-RATE:]
         if self.c.echo:
             d = int(.12 * RATE)
-            x = x + self.c.echo * self.echo_line[-d - self.TICK:-d]
+            for late, level in ((0, .75), (.013, .45), (.029, .35), (.053, .25), (.091, .15)):  # the room, not only a delay
+                k = d + int(late * RATE)
+                x = x + self.c.echo * level * self.echo_line[-k - self.TICK:-k]
         if self.bed is not None:
             x = x + self.bed[self.bed_at:self.bed_at + self.TICK]
             self.bed_at = (self.bed_at + self.TICK) % (len(self.bed) - self.TICK)

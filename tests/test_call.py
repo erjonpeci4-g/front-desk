@@ -192,3 +192,20 @@ def test_warm_sentences_are_kept_on_disk(tmp_path):
     C.warm_up(a, desk, tmp_path / 'v.npz')
     C.warm_up(b, desk, tmp_path / 'v.npz')
     assert a.made > 20 and b.made == 0 and list(a.kept) == list(b.kept)
+
+
+def voice_like(seed, seconds):
+    """Noise with the loudness of syllables: no two are alike."""
+    r = np.random.default_rng(seed)
+    x = np.convolve(r.normal(0, 1, int(seconds * 16000)), np.ones(6) / 6, 'same')
+    return (x * np.repeat(r.uniform(.1, 1, int(seconds * 5) + 1), 3200)[:len(x)] * .1).astype(np.float32)
+
+
+@pytest.mark.parametrize('caller, low, high', [(0, .6, 1.), (.2, 0., .4)])
+def test_our_own_echo_is_recognised_by_its_sound(caller, low, high):
+    a = Line()
+    a.c.ours, a.c.playing, a.c.position = voice_like(1, 4), {'turn': None}, int(2 * 24000)
+    at, late = 2 * 16000, int(.15 * 16000)
+    x = sum(g * a.c.ours[at - late - int(d * 16000) - 8000:at - late - int(d * 16000)] for d, g in ((0, .15), (.02, .06), (.05, .04)))
+    a.c.recent = x + voice_like(2, .5)[:8000] * caller * 5
+    assert low <= a.c.echo_share() <= high, a.c.echo_share()

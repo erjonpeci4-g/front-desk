@@ -11,3 +11,7 @@ live.sh
 cpu.sh
 cputext.sh
 pick16.txt
+batch.py
+batch/
+todo.txt
+batch.sh

@@ -26,6 +26,7 @@ OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|
 STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
 
 
+ECHO = .4  # above this share of our own voice, it is an echo
 NODS = 'mhm mmhm mm-hmm hmm uh-huh huh okay right yeah yep yes sure i see got it alright all right great good cool oh ah aha'.split() + ['i see', 'got it', 'all right', 'uh huh', 'mm hmm']
 LIKELY = {'confirm': [({'do': 'yes'}, 'Yes.')], 'offer': [({'do': 'yes'}, 'Yes.'), ({'do': 'pick', 'which': 'first'}, 'The first one.'), ({'do': 'pick', 'which': 'second'}, 'The second one.')],
           'book_visit': [({'do': 'yes'}, 'Yes.')], 'phone': [({'do': 'set'}, '202 555 0100')], 'more': [({'do': 'no'}, 'No.')]}
@@ -87,7 +88,7 @@ class Call:
         self.events = []                         # interruptions, and sounds that were ignored
         self.speaker = self.future = None
         self.answering = None                    # (turn, task): decided, but nothing said or saved yet
-        self.echo_level = 0.                     # how loud our own voice comes back
+        self.ours, self.ours_ended, self.echo_at = np.zeros(0, np.float32), None, -9.  # our own voice at 16 kHz, to recognise it in the microphone
         self.idle_since, self.nudges = None, 0
 
     # ---- starting and saying
@@ -124,6 +125,7 @@ class Call:
             turn.task = asyncio.create_task(self.make_sound(turn, turn.reply.text))
         self.playing = dict(turn=turn, sent=[], total=0, done=False)
         self.position, self.ducked = 0, False
+        self.ours, self.ours_ended = np.zeros(0, np.float32), None
         self.send('text', dict(kind='reply', text=turn.reply.text, act=turn.reply.act))
         self.speaker = asyncio.create_task(self._send_pieces(turn, self.playing))
 
@@ -137,6 +139,7 @@ class Call:
                     turn.marks['first_sound'] = self.now()
                 playing['sent'].append((words, len(x)))
                 playing['total'] += len(x)
+                self.ours = np.concatenate([self.ours, np.interp(np.arange(0, len(x), self.voice.rate / RATE), np.arange(len(x)), x).astype(np.float32) / 32768])
                 self.send('audio', words, x)
                 i += 1
             if turn.task.done():
@@ -186,6 +189,8 @@ class Call:
 
     def finish_speaking(self, cut=False):
         p, self.playing = self.playing, None
+        end = int(self.position * RATE / self.voice.rate)
+        self.ours, self.ours_ended = self.ours[:end], (self.now(), end)
         r = p['turn'].reply
         if cut:
             self.playing = p
@@ -266,8 +271,11 @@ class Call:
         level = .6 if self.playing else .45
         if p > level:
             self.speech_ms += ms
-            if not self.talking and self.speech_ms >= (96 if self.playing else 64) and not (self.playing and np.sqrt(np.mean(block ** 2)) < 1.6 * self.echo_level):
-                self.begin()
+            if not self.talking and self.speech_ms >= (96 if self.playing else 64):
+                if self.set.barge == 'words' and self.echo_share() > ECHO:
+                    self.echo_at = self.now()
+                else:
+                    self.begin()
             if self.talking and self.speech_ms >= 64:  # a single click is not enough
                 self.drop_guess()                      # they were not finished after all
                 self.quiet, self.last_sound = 0., self.now()
@@ -280,7 +288,8 @@ class Call:
 
     def begin(self):
         self.talking, self.quiet, self.words = True, 0., ''
-        self.utterance, self.waiting_sound = [self.recent.copy()], [self.recent.copy()]
+        recent = self.recent[-int(.2 * RATE):] if self.now() - self.echo_at < .7 else self.recent  # not our own last words
+        self.utterance, self.waiting_sound = [recent.copy()], [recent.copy()]
         self.stream, self.started = self.ears.stream(), self.now()
         self.last_sound = self.now()
         if self.playing:
@@ -303,6 +312,9 @@ class Call:
         if self.set.barge != 'words' or not self.playing:
             return
         w, spoke = self.words.strip(), self.now() - self.started
+        if self.echo_share() > ECHO:
+            self.echo_at = self.now()
+            return self.ignore('echo')
         if not w:
             if final:
                 self.ignore('noise')
@@ -317,6 +329,29 @@ class Call:
             return
         if len(w) > 1 and not any(x.startswith(w.lower()) for x in NODS) and spoke > .3 or STOP.search(w) or len(re.findall(r"\w+", w)) >= 2 or spoke > .7 or final:
             self.interrupt(w)
+
+    def echo_share(self):
+        """How much of the last 0.3 s in the microphone is our own voice coming back, 0 to 1. We know exactly what we sent,
+        so it is a search for that sound at every delay up to 0.6 s."""
+        if self.playing:
+            at = int(self.position * RATE / self.voice.rate)
+        elif self.ours_ended and self.now() - self.ours_ended[0] < .7:
+            at = self.ours_ended[1] + int((self.now() - self.ours_ended[0]) * RATE)
+        else:
+            return 0.
+        x = self.recent[-int(.3 * RATE):]
+        a, b = at - len(x) - int(.6 * RATE), at + int(.08 * RATE)
+        y = self.ours[max(0, a):max(0, b)]
+        y = np.concatenate([np.zeros(max(0, -a), np.float32), y])
+        y = np.concatenate([y, np.zeros(max(0, b - a - len(y)), np.float32)])
+        n = 1 << int(np.ceil(np.log2(len(y) + len(x))))
+        match = np.fft.irfft(np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n)), n)[:len(y) - len(x) + 1]
+        power = np.cumsum(np.concatenate([[0.], y.astype(np.float64) ** 2]))
+        power = power[len(x):] - power[:-len(x)]
+        loud = power > .1 * power.max()  # a quiet stretch would match anything
+        if not power.max() > 1e-3:
+            return 0.
+        return float((match[loud] ** 2 / (power[loud] * float(np.sum(x.astype(np.float64) ** 2)) + 1e-9)).max())
 
     def is_echo(self, w):
         """Their microphone picked up our own voice: most of the words are ones we have just said."""
@@ -340,9 +375,6 @@ class Call:
             self.ignore('backchannel')
 
     def ignore(self, why):
-        if why == 'echo':
-            x = np.concatenate(self.utterance)
-            self.echo_level = max(self.echo_level, float(np.sqrt(np.mean(x ** 2))))
         self.events.append(dict(kind='ignored', why=why, words=self.words, at=self.now(), started=self.started))
         self.talking, self.utterance, self.waiting_sound, self.stream, self.speech_ms = False, [], [], None, 0
         self.drop_guess()
@@ -470,7 +502,7 @@ def warm_up(voice, desk, file=None):
             voice.kept.update((str(t), z[f's{i}']) for i, t in enumerate(z['texts']))
     known = len(voice.kept)
     c = desk.c
-    for text in [desk.greeting().text, 'What day and time would you like?', 'What name is it for?', 'And your phone number?', 'Shall I book it?', 'Shall I cancel it?', 'Is that right?',
+    for text in [desk.greeting().text, 'What day and time would you like?', 'What name is it for?', 'And your phone number?', 'Could I have your first and last name, please?', 'Shall I book it?', 'Shall I cancel it?', 'Is that right?',
                  'What name is the appointment under?', 'And the phone number on the booking?', 'Which day would you like to move it to?', 'Anything else?', "That's cancelled.",
                  'Which would you like?', 'Would that work?', "So that's a ", "Sorry, I didn't catch that.", 'Which day would you like?', 'Okay, nothing is saved.', 'What should I change?',
                  'Are you still there?', f"Thanks for calling {c['name']}.", 'Goodbye!', 'Let me just read that back.', *c['answers'].values(),

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from desk import dates
 from desk.brain import Brain
-from desk.calendar import CLINIC, DAYS, Book, Taken, minutes
+from desk.calendar import CLINIC, Book, Taken, day_view
 from desk.call import Call, Settings, warm_up
 from desk.talk import Desk
 from desk.llm import start as start_model
@@ -101,12 +101,7 @@ def get_state():
 
 @app.get('/api/day/{day}')
 def get_day(day: str):
-    d = date.fromisoformat(day)
-    key = DAYS[d.weekday()]
-    hours = None if d.strftime('%m-%d') in CLINIC['closed'] else CLINIC['open'].get(key)
-    return {'day': day, 'open': [minutes(h) for h in hours] if hours else None, 'lunch': [minutes(h) for h in CLINIC['lunch']],
-            'in': [k for k, v in CLINIC['staff'].items() if key in v['days']],
-            'visits': [{k: r[k] for k in ('id', 'name', 'service', 'staff', 'start', 'minutes', 'source')} for r in kit['book'].day(d)]}
+    return day_view(kit['book'], date.fromisoformat(day))
 
 
 @app.post('/api/clear')

@@ -4,7 +4,8 @@ python -m evals.live dev full [--only kind] [--first n] [--save folder]
 
 The caller's side is a small telephone: it plays our voice, mixes the caller, cafe noise and (for some callers) our own voice
 coming back through their loudspeaker, and knows to the millisecond when the caller stopped talking and when we were first heard.
-Where nothing is planned during a reply, playback runs at 4x so the calls finish sooner. Everything else is real time.
+To finish sooner, playback runs at 6x where nothing is planned during a reply, and the caller's speech at 3x until 0.8 s before
+it ends. All delays start after that, in real time. It leaves the receptionist less time to prepare, never more.
 Finished calls are kept in evals/results/<split>-<setting>.jsonl, and a run that is stopped goes on where it was.
 """
 import argparse, asyncio, json, random, re, time, wave
@@ -78,7 +79,7 @@ class Phone:
         self.playing, self.reply, self.all_sent = False, None, False
         self.plan, self.said, self.delays, self.stops, self.overlaps = None, [], [], [], []
         self.lines, self.book_events, self.done, self.mhm = [], 0, False, list(c.lines.get('mhm', []))
-        self.pending, self.idle, self.track = None, None, [] if record else None
+        self.pending, self.track, self.ticks = None, [] if record else None, 0
         self.cut_done, self.after_cut = False, None
         self.echo_line = np.zeros(RATE)
         self.call = None
@@ -114,7 +115,7 @@ class Phone:
         elif m['kind'] == 'heard':
             self.lines.append(dict(who='desk', text=m['text'], cut=m['cut'], at=self.now() - self.t0))
             self.last_text = m['text']
-            if self.after_cut:
+            if self.after_cut and not m['cut']:
                 self.pending, self.after_cut = None, None
             if not m['cut']:
                 self.answer_after(self.r.uniform(.45, .9))
@@ -134,7 +135,7 @@ class Phone:
             self.plan = ('cut', L['cut'], self.r.uniform(.8, 2.2))
         elif self.mhm and long and len(self.lines) > 1:
             self.plan = ('mhm', self.mhm.pop(0), self.r.uniform(.7, 1.6))
-        self.fast = not self.plan and not self.c.echo
+        self.fast = not self.plan and not self.c.echo and self.track is None
 
     def answer_after(self, wait):
         self.pending = self.now() + wait
@@ -175,9 +176,13 @@ class Phone:
             await asyncio.get_running_loop().run_in_executor(None, self.mouth.say, spoken(text), self.c)
             self.speak(text)
 
+    def hurry(self):
+        return self.track is None and bool(self.speech) and self.speech_kind == 'line' and not self.playing and len(self.speech[0]) > .8 * RATE
+
     # ---- 20 ms of telephone
     def tick(self):
         """Move playback on, and return the next bit of microphone sound."""
+        self.ticks += 1
         n = int(OUT * .02)
         out = np.zeros(n, np.float32)
         if self.playing:
@@ -186,7 +191,7 @@ class Phone:
                 if self.spoke_until and self.reply['act'] != 'nudge':
                     self.delays.append(self.first_heard - self.spoke_until)
                 self.spoke_until = None
-            for _ in range(4 if self.fast else 1):
+            for _ in range(6 if self.fast else 1):
                 got, left = [], n
                 while left and self.queue:
                     x = self.queue[0][:left]
@@ -202,7 +207,7 @@ class Phone:
                     y = np.concatenate(got) * self.volume
                     out = np.pad(y, (0, n - len(y)))
                     if self.track is not None:
-                        self.track.append(('desk', self.now() - self.t0, y.copy()))
+                        self.track.append(('desk', self.ticks * .02, y.copy()))
             if self.all_sent and not self.queue:
                 self.playing = False
         x = np.zeros(self.TICK, np.float32)
@@ -215,7 +220,7 @@ class Phone:
                 if self.speech_kind == 'line':
                     self.spoke_until = self.now() - (self.TICK - min(self.TICK, len(s))) / RATE
             if self.track is not None:
-                self.track.append(('caller', self.now() - self.t0, x.copy()))
+                self.track.append(('caller', self.ticks * .02, x.copy()))
         self.echo_line = np.concatenate([self.echo_line, to_rate(out, OUT, RATE)[:self.TICK]])[-RATE:]
         if self.c.echo:
             d = int(.12 * RATE)
@@ -240,9 +245,10 @@ async def run_call(c, kit, setting, record=False):
     t, begun, i = time.perf_counter(), time.perf_counter(), 0
     while not phone.done and time.perf_counter() - begun < 240:
         await phone.think()
-        x = phone.tick()
-        call.played(phone.position)
-        await call.hear(x)
+        for _ in range(3 if phone.hurry() else 1):
+            x = phone.tick()
+            call.played(phone.position)
+            await call.hear(x)
         i += 1
         await asyncio.sleep(max(0, t + i * .02 - time.perf_counter()))
         if time.perf_counter() - (t + i * .02) > .5:  # the machine was busy elsewhere: don't rush to catch up

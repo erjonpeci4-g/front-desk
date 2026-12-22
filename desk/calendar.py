@@ -167,3 +167,12 @@ class Book:
 
     def day(self, d):
         return self.rows("select * from appointments where start like ? and state = 'booked' order by start", f'{d}%')
+
+
+def day_view(book, d):
+    """One day of the book, as the page draws it."""
+    key = DAYS[d.weekday()]
+    hours = None if d.strftime('%m-%d') in CLINIC['closed'] else CLINIC['open'].get(key)
+    return {'day': str(d), 'open': [minutes(h) for h in hours] if hours else None, 'lunch': [minutes(h) for h in CLINIC['lunch']],
+            'in': [k for k, v in CLINIC['staff'].items() if key in v['days']],
+            'visits': [{k: r[k] for k in ('id', 'name', 'service', 'staff', 'start', 'minutes', 'source')} for r in book.day(d)]}

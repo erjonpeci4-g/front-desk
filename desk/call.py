@@ -26,6 +26,7 @@ OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|
 STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
 
 
+NODS = 'mhm mmhm mm-hmm hmm uh-huh huh okay right yeah yep yes sure i see got it alright all right great good cool oh ah aha'.split() + ['i see', 'got it', 'all right', 'uh huh', 'mm hmm']
 LIKELY = {'confirm': [({'do': 'yes'}, 'Yes.')], 'offer': [({'do': 'yes'}, 'Yes.'), ({'do': 'pick', 'which': 'first'}, 'The first one.'), ({'do': 'pick', 'which': 'second'}, 'The second one.')],
           'book_visit': [({'do': 'yes'}, 'Yes.')], 'phone': [({'do': 'set'}, '202 555 0100')], 'more': [({'do': 'no'}, 'No.')]}
 
@@ -312,7 +313,7 @@ class Call:
             if final:
                 self.backchannel(w)
             return
-        if STOP.search(w) or len(re.findall(r"\w+", w)) >= 2 or spoke > .7 or final:
+        if len(w) > 1 and not any(x.startswith(w.lower()) for x in NODS) and spoke > .3 or STOP.search(w) or len(re.findall(r"\w+", w)) >= 2 or spoke > .7 or final:
             self.interrupt(w)
 
     def is_echo(self, w):
@@ -323,7 +324,8 @@ class Call:
             return False
         from .speech import spoken
         ours = set(said) | set(re.findall(r"[a-z']+", spoken(self.heard_text() + ' ' + ' '.join(said)).lower()))
-        same = sum(g in ours or len(g) > 3 and any(o.startswith(g[:4]) for o in ours) for g in got)
+        got_last = got[-1]  # may still be half a word
+        same = sum(g in ours or g is got_last and len(g) > 1 and any(o.startswith(g) for o in ours) or len(g) > 3 and any(o.startswith(g[:4]) for o in ours) for g in got)
         return same / len(got) >= (.6 if len(got) > 2 else 1) and not STOP.search(w)
 
     def backchannel(self, w):

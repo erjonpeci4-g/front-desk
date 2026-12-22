@@ -83,3 +83,10 @@ def test_a_greeting_is_not_a_time():
 def test_a_time_written_with_a_dot():
     days, times = dates.spot('Could we do January 15th at 2.30?')
     assert days == ['January 15th'] and dates.clock(times[0]).start == 870
+
+
+def test_times_and_days_as_speech_recognition_writes_them():
+    days, times = dates.spot('How about January 18th at 1130?')
+    assert days == ['January 18th'] and dates.clock(times[0]).start == 690
+    assert dates.spot('Could we do to morrow at twelve?')[0] == ['tomorrow']
+    assert dates.digits('My number is 617-555-0128') == '6175550128'

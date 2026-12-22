@@ -2,10 +2,10 @@
 
 python start.py
 
-First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.7 GB).
+First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.6 GB).
 After that nothing leaves your computer: calls are heard, understood and answered on it.
 """
-import socket, subprocess, sys, threading, time, urllib.request, venv, webbrowser, zipfile
+import hashlib, socket, subprocess, sys, threading, time, urllib.request, venv, webbrowser, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -15,11 +15,12 @@ URL = 'http://127.0.0.1:8018'
 HF = 'https://huggingface.co/'
 LLAMA = 'https://github.com/ggml-org/llama.cpp/releases/download/b13602/llama-b13602-bin-win-vulkan-x64.zip'
 SPEAK, READ, LIVE = 'csukuangfj/kokoro-multi-lang-v1_0', 'csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8', 'csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8'
+QWEN = 'https://registry.ollama.ai/v2/library/qwen3/blobs/sha256:3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6'  # exactly the file the results were measured with
 ESPEAK = ['en_dict', 'intonations', 'phondata', 'phondata-manifest', 'phonindex', 'phontab', 'lang/gmw/en', 'lang/gmw/en-US']
 FILES = {
     'silero_vad_v5.onnx': 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx',
     'smart-turn-v3.2-cpu.onnx': HF + 'pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx',
-    'Qwen3-1.7B-Q4_K_M.gguf': HF + 'unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf',
+    'Qwen3-1.7B-Q4_K_M.gguf': QWEN,
     **{f'kokoro/{f}': f'{HF}{SPEAK}/resolve/main/{f}' for f in ['model.onnx', 'voices.bin', 'tokens.txt', 'lexicon-us-en.txt', *['espeak-ng-data/' + e for e in ESPEAK]]},
     **{f'live-80ms/{f}': f'{HF}{LIVE}/resolve/main/{f}' for f in ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']},
     **{f'parakeet-v2/{f}': f'{HF}{READ}/resolve/main/{f}' for f in ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']},
@@ -68,6 +69,9 @@ def download(name, url):
                         if size > 50e6 and time.time() - last > 2:
                             print(f'  {name}: {got / 1e9:.2f} of {size / 1e9:.2f} GB', flush=True)
                             last = time.time()
+            if got >= size and 'sha256:' in url and hashlib.file_digest(open(part, 'rb'), 'sha256').hexdigest() != url.split('sha256:')[1]:
+                part.unlink()  # damaged on the way: start again
+                continue
             if got >= size:
                 part.replace(path)
                 return
@@ -81,7 +85,7 @@ def download(name, url):
 def models():
     todo = [n for n in FILES if not (MODELS / n).exists()]
     if todo:
-        print('Downloading the models (2.7 GB, only the first time)...')
+        print('Downloading the models (2.6 GB, only the first time)...')
     for name in todo:
         download(name, FILES[name])
     if not (MODELS / 'llama/llama-server.exe').exists():
@@ -100,8 +104,8 @@ def open_page():
 
 
 if __name__ == '__main__':
-    if sys.version_info < (3, 10):
-        sys.exit('This needs Python 3.10 or newer: https://www.python.org/downloads')
+    if sys.version_info < (3, 11):
+        sys.exit('This needs Python 3.11 or newer: https://www.python.org/downloads')
     if sys.platform != 'win32':
         sys.exit('Front Desk has only been built and tested on Windows.')
     if get(URL + '/api/state') is not None:

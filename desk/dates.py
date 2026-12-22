@@ -36,9 +36,16 @@ class Time:
         return self.start == self.end
 
 
+def as_written(text):
+    """Speech recognition also writes 2.30, "at 1130" and "to morrow"."""
+    text = re.sub(r'\b(\d{1,2})\.([0-5]\d)\b', r'\1:\2', text)
+    text = re.sub(r'\b(at|for|around|about) (1[0-2]|[1-9])([0-5]\d)(?=$|[^\w-])', r'\1 \2:\3', text, flags=re.I)
+    return re.sub(r'\bto morrow\b', 'tomorrow', text, flags=re.I)
+
+
 def numbers(text):
     """'the twenty first at two thirty' -> 'the 21st at 2 30'"""
-    text = re.sub(r'\b(\d{1,2})\.([0-5]\d)\b', r'\1:\2', text)  # speech recognition also writes 2.30
+    text = as_written(text)
     words = re.sub(r"[^\w:' ]", ' ', text.lower().replace('-', ' ')).split()
     out, i = [], 0
     while i < len(words):
@@ -220,7 +227,7 @@ TIME_GLUE = {'in', 'the', 'at', 'around', 'about', 'after', 'before', 'past', 't
 def spot(said):
     """The phrases in a sentence that name a day, and those that name a time. The model may only choose among these."""
     said = re.sub(r'\bgood (morning|afternoon|evening)\b', 'hello', said.replace('’', "'"), flags=re.I)  # a greeting, not a time
-    said = re.sub(r'\b(\d{1,2})\.([0-5]\d)\b', r'\1:\2', said)
+    said = as_written(said)
     words = re.findall(r"[\w':.-]*\w", said)
     low = [w.lower() for w in words]
     ends = [bool(re.match(r'\s*[,.;!?]', said[p:p + 2])) for p in _ends(said, words)]

@@ -185,6 +185,8 @@ class Desk:
             s.day_said = s.day_said or reason
             return Reply("I'll have someone from the front desk call you back. What's your phone number?", 'phone', act='ask')
         why = s.day_said if s.task == 'person' else reason
+        if len(dates.digits(why)) >= 4 or len(why) < 12:  # "202 555 0120" tells the front desk nothing
+            why = f"Wanted to {s.task or 'ask something'}{' a ' + s.service if s.service and s.task == 'book' else ' an appointment' if s.task in ('move', 'cancel') else ''}"
         name, phone, now = s.name, s.phone, self.clock()
         s.done.append('message')
         s.task = None

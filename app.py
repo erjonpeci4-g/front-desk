@@ -147,10 +147,10 @@ async def call(ws: WebSocket):
                     t = c.playing['turn']
                     x['ended'] = bool(t.marks.get('decided'))
                 await ws.send_json(x)
-                if x['kind'] in ('reply', 'book') and (s := c.state).slot or x['kind'] == 'book':
-                    r = kit['book'].rows("select start from appointments where source = 'call' order by id desc limit 1")
-                    day = c.state.slot[0].date() if c.state.slot else r and r[0]['start'][:10]
-                    await ws.send_json({'kind': 'day', 'day': str(day) if day else None})
+                if x['kind'] in ('reply', 'book'):  # turn the book to the day we are talking about
+                    offer = c.playing['turn'].reply.offer if c.playing else []
+                    if slot := c.state.slot or offer and offer[0]:
+                        await ws.send_json({'kind': 'day', 'day': str(slot[0].date())})
     task = asyncio.create_task(sender())
     try:
         await c.start()

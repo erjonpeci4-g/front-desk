@@ -162,6 +162,8 @@ def test_typing_works_without_sound():
         await a.c.typed('A cleaning, please.')
         await asyncio.sleep(.1)
         assert a.c.log[0]['said'] == 'A cleaning, please.' and a.c.playing
+        greeting = next(x[0] for k, *x in a.out if k == 'text' and x[0]['kind'] == 'heard')
+        assert greeting['text'].endswith('help?') and not greeting['cut']  # typed over, but read in full
     run(f)
 
 

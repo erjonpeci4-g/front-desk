@@ -151,7 +151,7 @@ const down = () => { const l = $('lines'); l.scrollTop = l.scrollHeight }
 function deskSays(text) { bubble = el('div', 'line desk', text); $('lines').append(bubble); mine = null; down() }
 function callerSays(text, now) { if (!mine) { mine = el('div', 'line me'); $('lines').append(mine) } mine.textContent = text; mine.classList.toggle('now', !!now); if (!now) mine = null; down() }
 function onlyHeard(text) { if (!bubble) return; const all = bubble.firstChild.textContent; bubble.replaceChildren(document.createTextNode(text + ' ')); bubble.append(el('s', '', all.slice(text.length).trim())) }
-function took(s) { if (bubble && s > 0 && s < 20) bubble.append(el('span', 'fast', `Answered in ${s.toFixed(1)} seconds`)) }
+function took(s) { if (bubble && s > 0 && s < 20) bubble.append(el('span', 'fast', `Answered in ${s.toFixed(1)} seconds`)); down() }
 
 function view(m) {
   mode = m
@@ -265,7 +265,7 @@ function end() {
 }
 function home() { view('home'); showDay(S.today); refresh() }
 $('call').onclick = () => begin(true); $('type').onclick = () => begin(false); $('up').onclick = end; $('back').onclick = home
-$('form').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t || ws?.readyState !== 1) return; saidAt = performance.now(); ws.send(JSON.stringify({typed: t})); $('text').value = '' }
+$('form').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t || ws?.readyState !== 1) return; ws.send(JSON.stringify({typed: t})); $('text').value = '' }
 
 /* ---------- a real recorded call ---------- */
 $('example').onclick = async () => {

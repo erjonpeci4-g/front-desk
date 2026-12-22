@@ -60,6 +60,7 @@ class Turn:
     action: dict = None
     reply: object = None
     sound: list = field(default_factory=list)  # (words, samples)
+    typed: bool = False
     ready: asyncio.Event = None               # the first piece can be played
     marks: dict = field(default_factory=dict)
     task: asyncio.Task = None
@@ -208,12 +209,13 @@ class Call:
         """The same call without a microphone: a typed line is a finished turn."""
         if self.playing:
             self.send('text', dict(kind='stop'))
-            self.finish_speaking(cut=self.position < self.playing['total'] * .9)
+            self.speaker.cancel()  # they have read the whole reply, however much of it was spoken
+            self.finish_speaking()
         if self.over:
             return
         self.drop_guess()
         self.idle_since = None
-        t = Turn(np.zeros(0, np.float32), self.now(), said=text, finished=1., ready=asyncio.Event(), before=self.state)
+        t = Turn(np.zeros(0, np.float32), self.now(), said=text, finished=1., typed=True, ready=asyncio.Event(), before=self.state)
         t.marks['words'] = t.marks['decided'] = self.now()
         t.task = asyncio.create_task(self.think(t))
         self.answering = (t, asyncio.create_task(self.answer(t)))
@@ -427,6 +429,8 @@ class Call:
             t.ready.set()
             return
         t.state, t.reply = self.desk.step(t.before, t.action, t.said)
+        if t.typed:
+            t.ready.set()  # shown at once, the voice follows
         await self.make_sound(t, t.reply.text)
 
     async def answer(self, t):

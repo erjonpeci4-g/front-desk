@@ -162,3 +162,11 @@ def test_never_promises_a_call_on_half_a_number():
     for _ in range(3):
         s, r = d.step(s, {'do': 'set'}, 'two oh two, five five five')
     assert 'call you back' not in r.text and 'nothing is booked' in r.text and r.write
+
+
+def test_a_handover_says_what_they_wanted():
+    book = Book(':memory:')
+    d = Desk(book, lambda: datetime(2027, 1, 11, 8))
+    s = State(task='book', service='cleaning', phone='2025550120', name='Emma Dixon')
+    d.person(s, '202 555 0120').write()
+    assert book.rows('select * from messages')[0]['reason'] == 'Wanted to book a cleaning'

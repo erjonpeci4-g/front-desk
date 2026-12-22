@@ -263,8 +263,8 @@ async def run_call(c, kit, setting, record=False):
                 underrun=round(phone.underrun, 2), events=[{k: v for k, v in e.items() if k in ('kind', 'why', 'words')} for e in call.events], seconds=round(time.perf_counter() - begun, 1)), phone
 
 
-def kit_for(settings):
-    kit = dict(ears=Ears(careful=any(s != 'live-words-only' for s in settings)), turn=TurnEnd(), voice=Voice(), mouth=Mouth(), bed=noise_bed(), brain=Brain())
+def kit_for(settings, voice='kokoro'):
+    kit = dict(ears=Ears(careful=any(s != 'live-words-only' for s in settings)), turn=TurnEnd(), voice=Voice() if voice == 'kokoro' else Voice('piper', voice=int(voice), speed=1.), mouth=Mouth(), bed=noise_bed(), brain=Brain())
     if any(s.startswith('baseline') for s in settings):
         from evals.naive import Naive
         kit['naive'] = Naive()
@@ -277,9 +277,11 @@ async def main():
     p.add_argument('settings', nargs='+')
     p.add_argument('--only')
     p.add_argument('--first', type=int)
+    p.add_argument('--voice', default='kokoro', help="kokoro, or the number of a Piper voice")
+    p.add_argument('--tag', default='', help='added to the name of the results file')
     p.add_argument('--minutes', type=float, default=80)
     a = p.parse_args()
-    kit, start = kit_for(a.settings), time.time()
+    kit, start = kit_for(a.settings, a.voice), time.time()
     await kit['brain'].warm()
     kit['turn'](np.zeros(RATE, np.float32))
     from desk.call import warm_up
@@ -287,7 +289,7 @@ async def main():
     cs = [c for c in callers.make(a.split) if a.only is None or c.kind in a.only.split(',') or c.id in a.only.split(',')][:a.first]
     (ROOT / 'evals/results').mkdir(exist_ok=True)
     for setting in a.settings:
-        f = ROOT / f'evals/results/{a.split}-{setting}.jsonl'
+        f = ROOT / f'evals/results/{a.split}-{setting}{a.tag}.jsonl'
         have = {json.loads(x)['id'] for x in f.read_text(encoding='utf-8').splitlines()} if f.exists() else set()
         for c in cs:
             if c.id in have:

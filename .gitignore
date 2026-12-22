@@ -9,3 +9,4 @@ data/
 sim.sh
 live.sh
 cpu.sh
+cputext.sh

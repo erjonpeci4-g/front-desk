@@ -22,6 +22,7 @@
 | Speech recognition, turn detection and voice on the processor | They are fast enough there, and the graphics card is left to the language model |
 | Two recognisers: a small streaming one while they talk, a careful one over the finished sentence | The first drives live words and interruptions, the second gets names and numbers right |
 | First streaming model tried (Nemotron 0.6B, 160 ms steps) was dropped | 160 to 216 ms of work for every 160 ms of sound on this processor. The 80 ms Fast Conformer needs less than a tenth of the time |
+| Piper LJSpeech (high) tried for the receptionist and dropped | Public domain, but as slow as Kokoro on this processor and less clear |
 | Kroko streaming model not used | Licence unclear ("other") |
 | WebSocket, not WebRTC | Browser and server are on the same computer, so there is no network loss to recover from. The browser's own echo cancellation is still used |
 | Work starts on a guess after 160 ms of silence, nothing is saved until the turn is certain | This is where most of the delay goes away. If they go on talking the guess is thrown away |

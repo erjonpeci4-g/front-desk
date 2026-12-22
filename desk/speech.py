@@ -162,7 +162,7 @@ class Voice:
             d = MODELS / 'piper-libritts'
             conf = dict(vits=so.OfflineTtsVitsModelConfig(model=str(next(d.glob('*.onnx'))), tokens=str(d / 'tokens.txt'), data_dir=str(d / 'espeak-ng-data')))
         self.tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(**conf, num_threads=threads)))
-        self.rate = self.tts.sample_rate
+        self.rate = 24000  # what the page plays, whatever the voice makes
 
     def known(self, text):
         return text.strip() in self.kept
@@ -176,6 +176,9 @@ class Voice:
         with self.lock:
             g = self.tts.generate(spoken(text), sid=self.voice if voice is None else voice, speed=speed or self.speed)
         x = np.asarray(g.samples, np.float32)
+        if g.sample_rate != self.rate and len(x):
+            n = int(len(x) * self.rate / g.sample_rate)
+            x = np.fft.irfft(np.fft.rfft(x), n).astype(np.float32) * (n / len(x))
         loud = np.flatnonzero(np.abs(x) > .01)
         if len(loud):  # the model pads with silence, which would only add delay
             x = x[max(0, loud[0] - 240): loud[-1] + int(self.rate * .12)]

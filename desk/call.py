@@ -180,6 +180,27 @@ class Call:
             self.send('text', dict(kind='end'))
         self.idle_since = self.now()
 
+    async def typed(self, text):
+        """The same call without a microphone: a typed line is a finished turn."""
+        if self.playing:
+            self.send('text', dict(kind='stop'))
+            self.finish_speaking(cut=self.position < self.playing['total'] * .9)
+        if self.over:
+            return
+        self.drop_guess()
+        self.idle_since = None
+        t = Turn(np.zeros(0, np.float32), self.now(), said=text, finished=1., ready=asyncio.Event(), before=self.state)
+        t.marks['words'] = t.marks['decided'] = self.now()
+        t.task = asyncio.create_task(self.think(t))
+        self.answering = (t, asyncio.create_task(self.answer(t)))
+
+    def close(self):
+        for task in (self.speaker, self.turn and self.turn.task, self.answering and self.answering[1]):
+            if task:
+                task.cancel()
+        self.pool.shutdown(wait=False)
+        self.live.shutdown(wait=False)
+
     # ---- hearing
     async def hear(self, x):
         """20 ms of microphone sound, 16 kHz, -1 to 1."""
@@ -371,6 +392,9 @@ class Call:
             t.marks['empty'] = True
             t.ready.set()
             return
+        await self.think(t)
+
+    async def think(self, t):
         t.action, t.model = await self.brain.decide(t.said, t.before)
         t.marks['model'] = self.now()
         if t.action.get('do') == 'wait':

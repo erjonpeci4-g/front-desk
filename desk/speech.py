@@ -79,7 +79,7 @@ class TurnEnd:
 class Ears:
     def __init__(self, threads=3, careful=True):
         import sherpa_onnx as so
-        d, e = MODELS / 'nemotron-160ms', MODELS / 'parakeet-v2'
+        d, e = MODELS / 'live-80ms', MODELS / 'parakeet-v2'
         self.live = so.OnlineRecognizer.from_transducer(tokens=str(d / 'tokens.txt'), encoder=str(d / 'encoder.int8.onnx'), decoder=str(d / 'decoder.int8.onnx'),
                                                         joiner=str(d / 'joiner.int8.onnx'), num_threads=threads, decoding_method='greedy_search', provider='cpu')
         self.careful = so.OfflineRecognizer.from_transducer(tokens=str(e / 'tokens.txt'), encoder=str(e / 'encoder.int8.onnx'), decoder=str(e / 'decoder.int8.onnx'),

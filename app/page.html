@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Front Desk</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f3a9b1'/><path fill='%23fff' d='M8 6h16v11c0 6-1 10-3.500 10S18 20 16 20s-2 7-4.500 7S8 23 8 17z'/></svg>">
+<style>
+:root{--gum:#f3a9b1;--deep:#e98f9a;--ink:#43101f;--tooth:#fff;--live:#0a7d57}
+*{box-sizing:border-box;margin:0}
+html{height:100%}
+body{min-height:100%;background:var(--gum);color:var(--ink);font:500 18px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+main{display:grid;grid-template-columns:minmax(380px,5fr) minmax(0,8fr);height:100vh}
+.talk{display:flex;flex-direction:column;min-height:0;padding:44px 40px 36px 52px}
+h1{font-size:clamp(46px,4.600vw,72px);font-weight:700;letter-spacing:-.045em;line-height:.95}
+.what{margin-top:18px;max-width:25em;font-size:20px}
+.start{margin:auto 0;padding:28px 0}
+.call{display:flex;align-items:center;gap:20px;background:var(--live);color:#fff;border-radius:22px 22px 54px 54px;padding:30px 44px 38px 34px;font-size:34px;font-weight:700;letter-spacing:-.02em;transition:transform .15s}
+.call:hover:not(:disabled){transform:translateY(3px)}
+.call:disabled{background:var(--deep);color:var(--ink);cursor:default;font-size:24px}
+.call svg{width:38px;height:38px;fill:currentColor;flex:none}
+.other{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.b{background:var(--tooth);border-radius:10px 10px 20px 20px;padding:10px 20px 13px}
+.b:hover{background:#fff5f6}
+.try{margin-top:34px;font-size:18px}.try b{display:block;font-weight:500;font-size:22px;margin-top:4px}
+.lines{flex:1;overflow-y:auto;min-height:0;margin:26px -12px 18px 0;padding-right:12px;display:flex;flex-direction:column;gap:14px;scrollbar-color:var(--deep) transparent}
+.lines::before{content:"";margin-top:auto}
+.line{max-width:92%;font-size:21px;line-height:1.35}
+.desk{background:var(--tooth);border-radius:14px 14px 28px 28px;padding:14px 20px 20px;align-self:flex-start}
+.me{align-self:flex-end;text-align:right;color:var(--live);font-weight:700;padding:2px 4px}
+.me.now{opacity:.75}
+.desk s{text-decoration:none;opacity:.32}
+.fast{display:block;margin-top:6px;font-size:15px;opacity:.75}
+.foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.foot .up{background:var(--ink);color:#fff}
+.foot .up:hover{background:#5d1a2e}
+.foot form{flex:1;display:flex;gap:10px;min-width:260px}
+.foot input{flex:1;min-width:0;border:0;background:var(--tooth);border-radius:10px;padding:11px 16px}
+.ear{display:inline-flex;gap:4px;height:26px;align-items:center;margin-left:auto}
+.ear i{width:6px;height:6px;border-radius:3px;background:var(--live);transition:height .08s}
+.book{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;padding:40px 48px 32px 24px}
+.days{display:flex;align-items:center;gap:14px}
+.days h2{font-size:30px;font-weight:700;letter-spacing:-.03em;margin-right:auto}
+.days .b{padding:8px 16px 11px}
+.who{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:0 14px;margin:20px 0 8px;font-weight:700}
+.who span:not(:first-child){padding-left:4px}
+.grid{position:relative;display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:0 14px;min-height:0}
+.hour{position:absolute;left:0;font-size:16px;transform:translateY(-2px);font-variant-numeric:tabular-nums}
+.col{position:relative;background:var(--deep);border-radius:12px;grid-row:1}
+.col.out{background:none;border:2px dashed var(--deep);display:grid;place-items:center;text-align:center}
+.visit{position:absolute;left:5px;right:5px;background:var(--tooth);border-radius:7px 7px 15px 15px;padding:0 12px;font-size:15px;line-height:1.15;overflow:hidden;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.visit b{font-weight:700}.visit span{overflow:hidden;text-overflow:ellipsis}
+.visit.new{background:var(--live);color:#fff}
+.visit.drop{animation:drop .5s cubic-bezier(.2,1.500,.5,1)}
+@keyframes drop{from{transform:translateY(-22px);opacity:0}}
+.lunch{position:absolute;left:0;right:0;background:var(--gum);display:grid;place-items:center;font-size:15px}
+.shut{grid-column:2/5;display:grid;place-items:center;font-size:30px;border:2px dashed var(--deep);border-radius:12px}
+.note{margin-top:14px;font-size:16px}
+#say{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:14px 22px;border-radius:12px;max-width:90vw;z-index:5}
+@media(max-width:900px){
+  main{grid-template-columns:minmax(0,1fr);height:auto}
+  .talk{padding:26px 20px;min-height:0}.start{margin:0}
+  .oncall .talk{height:62vh}
+  .book{padding:10px 16px 40px;grid-template-rows:auto auto 620px}
+  .days h2{font-size:22px;flex-basis:100%}.days{flex-wrap:wrap;gap:10px}
+  .who,.grid{grid-template-columns:44px repeat(3,minmax(0,1fr));gap:0 7px}.who{font-size:15px}
+  .visit{padding:0 7px;font-size:13px}.visit span{display:none}.hour{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="main">
+  <section class="talk">
+    <h1>Front Desk</h1>
+    <p class="what" id="what">Answers the phone for a small clinic, so nobody has to stop working to pick up. Call it and book a visit.</p>
+    <div class="start" id="start">
+      <button class="call" id="call" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.600 10.800a15 15 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11.400 11.400 0 0 0 3.600.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1 11.400 11.400 0 0 0 .6 3.600 1 1 0 0 1-.25 1z"/></svg><span id="calltext">Getting ready</span></button>
+      <div class="other">
+        <button class="b" id="type" disabled>Type instead</button>
+        <button class="b" id="example" hidden>Play an example call</button>
+      </div>
+      <p class="try">Try saying <b id="tip">“I’d like a cleaning on Thursday at two thirty.”</b></p>
+    </div>
+    <div class="lines" id="lines" aria-live="polite" hidden></div>
+    <div class="foot" id="foot" hidden>
+      <form id="form" hidden><input id="text" autocomplete="off" aria-label="Your message" placeholder="Type what you would say"><button class="b">Send</button></form>
+      <button class="b up" id="up">Hang up</button>
+      <button class="b" id="back" hidden>Back to start</button>
+      <span class="ear" id="ear" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    </div>
+  </section>
+  <section class="book" aria-label="Appointment book">
+    <div class="days"><h2 id="day"></h2><button class="b" id="prev">Earlier day</button><button class="b" id="next">Later day</button></div>
+    <div class="who" id="who"></div>
+    <div class="grid" id="grid"></div>
+    <p class="note" id="note"></p>
+  </section>
+</main>
+<div id="say" role="status" hidden></div>
+<script>
+const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+let S = null, day = null, mode = 'home', seen = new Set(), replay = null
+
+/* ---------- the appointment book ---------- */
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const shift = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d) }
+const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}:${String(m % 60).padStart(2, '0')}`
+async function showDay(d, data) {
+  day = d
+  $('day').textContent = new Date(d + 'T12:00').toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})
+  data = data || await (await fetch('/api/day/' + d)).json()
+  if (day !== d) return
+  const grid = $('grid'), from = 540, to = 1050
+  grid.replaceChildren(); $('who').replaceChildren(el('span'), ...Object.values(S.staff).map(n => el('span', '', n)))
+  $('who').style.visibility = data.open ? '' : 'hidden'
+  if (!data.open) { const s = el('div', 'shut', 'Closed'); grid.append(el('div'), s); return }
+  const y = m => (m - from) / (to - from) * 100 + '%', h = n => `calc(${n / (to - from) * 100}% - 3px)`
+  for (let m = from; m < to; m += 60) { const t = el('div', 'hour', clock(m)); t.style.top = y(m); grid.append(t) }
+  Object.keys(S.staff).forEach((who, i) => {
+    const col = el('div', 'col'); col.style.gridColumn = i + 2
+    if (!data.in.includes(who)) { col.className = 'col out'; col.textContent = 'Not in' }
+    else {
+      const [a, b] = data.lunch
+      if (data.open[1] > a) { const l = el('div', 'lunch', 'Lunch'); l.style.top = y(a); l.style.height = h(b - a + 3); col.append(l) }
+      if (data.open[1] < to) { const c = el('div', 'lunch', 'Closed'); c.style.top = y(data.open[1]); c.style.bottom = 0; col.append(c) }
+      for (const v of data.visits.filter(v => v.staff === who)) {
+        const m = +v.start.slice(11, 13) * 60 + +v.start.slice(14, 16), mine = v.source === 'call', card = el('div', 'visit' + (mine ? ' new' : ''))
+        if (mine && !seen.has(v.id + v.start)) { seen.add(v.id + v.start); card.classList.add('drop') }
+        card.style.top = `calc(${y(m)} + 2px)`; card.style.height = h(v.minutes); card.title = `${clock(m)} ${v.name}, ${v.service}`
+        card.append(el('b', '', v.name), el('span', '', v.service)); col.append(card)
+      }
+    }
+    grid.append(col)
+  })
+}
+$('prev').onclick = () => showDay(shift(day, -1)); $('next').onclick = () => showDay(shift(day, 1))
+
+async function notes() {
+  const list = await (await fetch('/api/messages')).json(), n = $('note'); n.replaceChildren()
+  if (list.length) n.append(el('span', '', `Call back ${list[0].name || 'a caller'} on ${list[0].phone}: “${list[0].reason}”`))
+}
+
+/* ---------- what is being said ---------- */
+let bubble = null, mine = null, askedAt = 0
+const down = () => { const l = $('lines'); l.scrollTop = l.scrollHeight }
+function deskSays(text) { bubble = el('div', 'line desk', text); $('lines').append(bubble); mine = null; down() }
+function callerSays(text, now) { if (!mine) { mine = el('div', 'line me'); $('lines').append(mine) } mine.textContent = text; mine.classList.toggle('now', !!now); if (!now) mine = null; down() }
+function onlyHeard(text) { if (!bubble) return; const all = bubble.firstChild.textContent; bubble.replaceChildren(document.createTextNode(text + ' ')); bubble.append(el('s', '', all.slice(text.length).trim())) }
+function took(s) { if (bubble && s > 0 && s < 20) bubble.append(el('span', 'fast', `Answered in ${s.toFixed(1)} seconds`)) }
+
+function view(m) {
+  mode = m
+  const home = m === 'home'
+  $('start').hidden = $('what').hidden = !home; $('lines').hidden = $('foot').hidden = home
+  $('main').classList.toggle('oncall', !home)
+  $('form').hidden = m !== 'typing'; $('ear').hidden = m !== 'calling'
+  $('up').hidden = !['calling', 'typing', 'replay'].includes(m); $('back').hidden = m !== 'over'
+  $('up').textContent = m === 'replay' ? 'Stop' : 'Hang up'
+  if (m === 'calling' || m === 'typing' || m === 'replay') { $('lines').replaceChildren(); bubble = mine = null }
+  if (m === 'typing') $('text').focus()
+}
+function tell(text) { $('say').textContent = text; $('say').hidden = false; clearTimeout(tell.t); tell.t = setTimeout(() => $('say').hidden = true, 7000) }
+
+/* ---------- sound in and out ---------- */
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.at = 0; this.out = new Int16Array(320); this.n = 0; this.sum = 0; this.count = 0 }
+  process([input]) {
+    const x = input[0]; if (!x) return true
+    const step = sampleRate / 16000
+    for (let i = 0; i < x.length; i++) {             // average down to 16 kHz
+      this.sum += x[i]; this.count++; this.at++
+      if (this.at >= step) {
+        this.at -= step; this.out[this.n++] = Math.max(-1, Math.min(1, this.sum / this.count)) * 32767; this.sum = this.count = 0
+        if (this.n === 320) { this.port.postMessage(this.out.buffer.slice(0)); this.n = 0 }
+      }
+    }
+    return true
+  }
+}
+class Speaker extends AudioWorkletProcessor {
+  constructor() { super(); this.queue = []; this.pos = 0; this.played = 0; this.gain = 1; this.want = 1; this.tick = 0
+    this.port.onmessage = ({data}) => {
+      if (data === 'stop') { this.want = 0; this.stopping = true }
+      else if (data === 'new') { this.queue = []; this.pos = 0; this.played = 0; this.gain = this.want = 1; this.stopping = false }
+      else if (data.volume != null) this.want = data.volume
+      else if (!this.stopping) this.queue.push(data)
+    } }
+  process(_, [output]) {
+    const y = output[0], step = 24000 / sampleRate
+    for (let i = 0; i < y.length; i++) {
+      this.gain += (this.want - this.gain) * .004      // about 5 ms, so no click
+      const x = this.queue[0]; if (!x) { y[i] = 0; continue }
+      const k = Math.floor(this.pos), f = this.pos - k
+      y[i] = (x[k] * (1 - f) + (k + 1 < x.length ? x[k + 1] : x[k]) * f) * this.gain
+      this.pos += step
+      if (this.pos >= x.length) { this.pos -= x.length; this.played += x.length; this.queue.shift() }
+    }
+    if (this.stopping && this.gain < .01) { this.queue = []; this.pos = 0 }
+    for (let c = 1; c < output.length; c++) output[c].set(y)
+    if (++this.tick % 12 === 0) this.port.postMessage(this.played + Math.floor(this.pos))
+    return true
+  }
+}
+registerProcessor('mic', Mic); registerProcessor('speaker', Speaker)`
+
+let ws = null, ctx = null, mic = null, speaker = null, sent = false, saidAt = 0, replyDone = false, total = 0
+async function begin(voice) {
+  try {
+    ctx = new AudioContext()
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: 'text/javascript'})))
+    if (voice) mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+  } catch (e) {
+    if (voice) { ctx?.close(); tell('No microphone was found, or it is not allowed. You can type instead.'); return begin(false) }
+    ctx = null
+  }
+  view(mic ? 'calling' : 'typing')
+  ws = new WebSocket(`ws://${location.host}/call`); ws.binaryType = 'arraybuffer'
+  if (ctx) {
+    speaker = new AudioWorkletNode(ctx, 'speaker', {outputChannelCount: [1]}); speaker.connect(ctx.destination)
+    speaker.port.onmessage = ({data}) => { const late = Math.round((ctx.outputLatency || 0) * 24000); ws?.readyState === 1 && ws.send(JSON.stringify({played: replyDone && data >= total ? data : Math.max(0, data - late)})) }
+  }
+  if (mic) {
+    const node = new AudioWorkletNode(ctx, 'mic'); ctx.createMediaStreamSource(mic).connect(node)
+    node.port.onmessage = ({data}) => {
+      if (ws?.readyState === 1) ws.send(data)
+      const x = new Int16Array(data); let s = 0; for (const v of x) s += v * v
+      const loud = Math.min(1, Math.sqrt(s / x.length) / 5000)
+      ;[...$('ear').children].forEach((b, i) => b.style.height = 6 + loud * [10, 16, 20, 16, 10][i] + 'px')
+    }
+  }
+  ws.onmessage = ({data}) => {
+    if (data instanceof ArrayBuffer) {
+      const x = new Int16Array(data), f = new Float32Array(x.length); for (let i = 0; i < x.length; i++) f[i] = x[i] / 32768
+      total += f.length
+      if (!sent && saidAt) { took((performance.now() - saidAt) / 1000); saidAt = 0 }
+      sent = true
+      if (speaker) speaker.port.postMessage(f)
+      return
+    }
+    const m = JSON.parse(data)
+    if (m.kind === 'busy') { tell('Another call is still open. Close the other tab first.'); end() }
+    else if (m.kind === 'reply') { sent = false; replyDone = false; total = 0; speaker?.port.postMessage('new'); deskSays(m.text) }
+    else if (m.kind === 'all_sent') replyDone = true
+    else if (m.kind === 'words') { callerSays(m.text, true); saidAt = performance.now() }
+    else if (m.kind === 'said') callerSays(m.text)
+    else if (m.kind === 'duck') speaker?.port.postMessage({volume: m.on ? .25 : 1})
+    else if (m.kind === 'stop') speaker?.port.postMessage('stop')
+    else if (m.kind === 'heard' && m.cut) onlyHeard(m.text)
+    else if (m.kind === 'day' && m.day) showDay(m.day)
+    else if (m.kind === 'book') { showDay(day); notes() }
+    else if (m.kind === 'end') setTimeout(end, 300)
+  }
+  ws.onclose = () => { if (mode === 'calling' || mode === 'typing') end() }
+}
+function end() {
+  const w = ws; ws = null; w?.close(); mic?.getTracks().forEach(t => t.stop()); mic = null; ctx?.close(); ctx = speaker = null
+  if (replay) { replay.audio.pause(); replay = null; home(); return }
+  if (mode !== 'home') view('over'); if (S.ready) { showDay(day); notes() }
+}
+function home() { view('home'); showDay(S.today); refresh() }
+$('call').onclick = () => begin(true); $('type').onclick = () => begin(false); $('up').onclick = end; $('back').onclick = home
+$('form').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t || ws?.readyState !== 1) return; saidAt = performance.now(); ws.send(JSON.stringify({typed: t})); $('text').value = '' }
+
+/* ---------- a real recorded call ---------- */
+$('example').onclick = async () => {
+  const call = await (await fetch('/example/call.json')).json(), audio = new Audio('/example/' + call.audio)
+  view('replay'); replay = {audio}; let i = 0
+  showDay(call.days[0].day, call.days[0])
+  const step = () => {
+    if (!replay || replay.audio !== audio) return
+    while (i < call.events.length && call.events[i].at <= audio.currentTime) {
+      const e = call.events[i++]
+      if (e.kind === 'desk') { deskSays(e.text); if (e.took) took(e.took) }
+      else if (e.kind === 'caller') callerSays(e.text)
+      else if (e.kind === 'cut') onlyHeard(e.text)
+      else if (e.kind === 'day') showDay(call.days[e.n].day, call.days[e.n])
+    }
+    requestAnimationFrame(step)
+  }
+  audio.onended = () => { replay = null; view('over') }
+  try { await audio.play(); step() } catch { tell('The example could not be played.'); replay = null; home() }
+}
+
+/* ---------- start ---------- */
+async function refresh() {
+  try { S = await (await fetch('/api/state')).json() } catch { S = S || null; $('calltext').textContent = 'Not running'; return setTimeout(refresh, 2000) }
+  $('call').disabled = $('type').disabled = !S.ready
+  $('calltext').textContent = S.ready ? `Call ${S.clinic}` : S.step
+  $('example').hidden = !S.example
+  if (!day) { showDay(S.today); notes() }
+  if (!S.ready) setTimeout(refresh, 700)
+}
+{ // the tip names a weekday that is open
+  const d = new Date(); do d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay()))
+  $('tip').textContent = `“I’d like a cleaning on ${d.toLocaleDateString('en-US', {weekday: 'long'})} at two thirty.”`
+}
+refresh()
+</script>
+</body>
+</html>

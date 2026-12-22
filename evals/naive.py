@@ -27,7 +27,8 @@ To book you need the service, date, time, full name and phone number. To move or
 Always read the details back and get a yes before you save, move or cancel anything. Never say something is done unless the tool said so.
 Give no medical advice. In an emergency tell the caller to call {CLINIC['emergency_number']}. If the caller wants a person, take a message.
 Services: {'; '.join(f"{k} {v['minutes']} minutes, {v['price']} dollars" for k, v in CLINIC['services'].items())}.
-Open Monday to Thursday 9:00 to 17:30, Friday 9:00 to 16:00, Saturday 9:00 to 13:00, closed Sunday, lunch 13:00 to 14:00. {CLINIC['answers']['address']} {CLINIC['answers']['parking']} {CLINIC['answers']['insurance']}"""
+Open Monday to Thursday 9:00 to 17:30, Friday 9:00 to 16:00, Saturday 9:00 to 13:00, closed Sunday, lunch 13:00 to 14:00. {CLINIC['answers']['address']} {CLINIC['answers']['parking']} {CLINIC['answers']['insurance']}
+You have already answered the call and greeted the caller. Never greet again: help with what they say, and ask for one missing detail at a time."""
 GREETING = f"Hello, {CLINIC['name']}. I'm the automated assistant. How can I help?"
 
 
@@ -96,7 +97,7 @@ class Naive:
 async def call(c, brain):
     book = callers.setup(c)
     before, mind, log, ms = snapshot(book), callers.Mind(c), [('desk', GREETING, None)], []
-    messages, text = [{'role': 'system', 'content': SYSTEM}, {'role': 'assistant', 'content': GREETING}], GREETING
+    messages, text = [{'role': 'system', 'content': SYSTEM}], GREETING
     while said := mind.reply(text):
         log.append(('caller', said, None))
         messages.append({'role': 'user', 'content': said})
@@ -129,7 +130,7 @@ class NaiveCall(Call):
     def __init__(self, book, naive, *args):
         super().__init__(_Plain(), None, *args)
         self.book, self.naive = book, naive
-        self.messages = [{'role': 'system', 'content': SYSTEM}, {'role': 'assistant', 'content': GREETING}]
+        self.messages = [{'role': 'system', 'content': SYSTEM}]
 
     async def prepare(self, t, live):
         import asyncio

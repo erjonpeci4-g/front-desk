@@ -1,0 +1,185 @@
+"""The Front Desk app: one page, one call at a time over a WebSocket, everything on this computer.
+
+python app.py          http://127.0.0.1:8018   (start.py does this for you)
+"""
+import asyncio, json, random, sys
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import uvicorn
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+
+from desk import dates
+from desk.brain import Brain
+from desk.calendar import CLINIC, DAYS, Book, Taken, minutes
+from desk.call import Call, Settings, warm_up
+from desk.talk import Desk
+from evals.serve import start as start_model
+
+HERE = Path(__file__).resolve().parent
+PORT, LLM_PORT = 8018, 8033
+kit, state = {}, {'ready': False, 'step': 'Starting'}
+
+
+def fill(book):
+    """Invented patients, so the book looks like a normal week. Runs once, and tops up as days pass."""
+    first, last = 'Aaron Beth Colin Donna Erik Fiona Glen Heidi Ivan Jill Karl Lisa Mona Neil Opal Paul Rita Stan Tina Vera'.split(), 'Abbott Burke Chan Doyle Ellis Frost Grant Hale Irwin Judd Knox Lamb Moss Nash Orr Pike Rowe Shaw Tate Voss'.split()
+    now = datetime.now()
+    until = max([r['start'][:10] for r in book.rows("select start from appointments where source = 'seed'")], default=str(now.date() - timedelta(1)))
+    for i in range(0, 35):
+        d = now.date() + timedelta(i)
+        if str(d) <= until:
+            continue
+        r = random.Random(str(d))
+        for service in CLINIC['services']:
+            for at, staff in book.free(service, [d]):
+                if r.random() < .05:
+                    try:
+                        book.add(f'{r.choice(first)} {r.choice(last)}', f'303555{r.randrange(10000):04d}', service, staff, at, 'seed')
+                    except Taken:
+                        pass
+
+
+def load():
+    from desk.speech import Ears, TurnEnd, Voice
+    model = next((HERE / 'models').glob('Qwen*.gguf'))
+    state['step'] = 'Loading the language model'
+    kit['llm'] = start_model(model, port=LLM_PORT, slots=2)
+    kit['brain'] = Brain(f'http://127.0.0.1:{LLM_PORT}')
+    state['step'] = 'Loading the speech models'
+    kit['ears'], kit['turn'], kit['voice'] = Ears(), TurnEnd(), Voice()
+    state['step'] = 'Warming up the voice'
+    kit['turn'](np.zeros(16000, np.float32))
+    kit['ears'].read(np.zeros(16000, np.float32))
+    warm_up(kit['voice'], Desk(kit['book'], datetime.now))
+
+
+@asynccontextmanager
+async def life(app):
+    (HERE / 'data').mkdir(exist_ok=True)
+    kit['book'] = Book(HERE / 'data/frontdesk.db')
+    fill(kit['book'])
+
+    async def get_ready():
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, load)
+            await kit['brain'].warm()
+            state.update(ready=True, step='')
+        except (Exception, SystemExit) as e:
+            state['step'] = f'Could not start: {e}'
+            print(state['step'], file=sys.stderr)
+    task = asyncio.create_task(get_ready())
+    yield
+    task.cancel()
+    if 'llm' in kit:
+        kit['llm'].kill()
+
+app = FastAPI(lifespan=life)
+
+
+@app.get('/')
+def page():
+    return FileResponse(HERE / 'app/page.html')
+
+
+@app.get('/example/{name}')
+def example(name: str):
+    path = HERE / 'app/example' / Path(name).name
+    return FileResponse(path) if path.exists() else JSONResponse({}, 404)
+
+
+@app.get('/api/state')
+def get_state():
+    return {**state, 'clinic': CLINIC['name'], 'example': (HERE / 'app/example/call.json').exists(), 'today': str(date.today()),
+            'staff': {k: v['say'].replace('Doctor', 'Dr') for k, v in CLINIC['staff'].items()}}
+
+
+@app.get('/api/day/{day}')
+def get_day(day: str):
+    d = date.fromisoformat(day)
+    key = DAYS[d.weekday()]
+    hours = None if d.strftime('%m-%d') in CLINIC['closed'] else CLINIC['open'].get(key)
+    return {'day': day, 'open': [minutes(h) for h in hours] if hours else None, 'lunch': [minutes(h) for h in CLINIC['lunch']],
+            'in': [k for k, v in CLINIC['staff'].items() if key in v['days']],
+            'visits': [{k: r[k] for k in ('id', 'name', 'service', 'staff', 'start', 'minutes', 'source')} for r in kit['book'].day(d)]}
+
+
+@app.post('/api/clear')
+def clear():
+    """Take out everything that was booked by calling, and any messages left. The invented patients stay."""
+    b = kit['book']
+    for r in b.rows("select id from appointments where source = 'call' and state = 'booked'"):
+        b.cancel(r['id'])
+    with b.lock:
+        b.db.execute('delete from messages')
+    return {}
+
+
+@app.get('/api/messages')
+def messages():
+    return kit['book'].rows('select * from messages order by id desc limit 5')
+
+
+@app.websocket('/call')
+async def call(ws: WebSocket):
+    if ws.headers.get('origin', '').split('//')[-1] not in (f'127.0.0.1:{PORT}', f'localhost:{PORT}'):
+        return await ws.close(1008)  # another website must not be able to use this
+    await ws.accept()
+    if not state['ready'] or state.get('busy'):
+        await ws.send_json({'kind': 'busy'})
+        return await ws.close()
+    state['busy'], out = True, asyncio.Queue()
+
+    def send(kind, *a):
+        out.put_nowait(('bytes', a[1].tobytes()) if kind == 'audio' else ('json', a[0]))
+    desk = Desk(kit['book'], datetime.now)
+    c = Call(desk, kit['brain'], kit['ears'], kit['turn'], kit['voice'], send, Settings())
+
+    async def sender():
+        shown = 0
+        while True:
+            kind, x = await out.get()
+            if kind == 'bytes':
+                await ws.send_bytes(x)
+            else:
+                if x['kind'] == 'reply' and c.playing:
+                    t = c.playing['turn']
+                    x['ended'] = bool(t.marks.get('decided'))
+                await ws.send_json(x)
+                if x['kind'] in ('reply', 'book') and (s := c.state).slot or x['kind'] == 'book':
+                    r = kit['book'].rows("select start from appointments where source = 'call' order by id desc limit 1")
+                    day = c.state.slot[0].date() if c.state.slot else r and r[0]['start'][:10]
+                    await ws.send_json({'kind': 'day', 'day': str(day) if day else None})
+    task = asyncio.create_task(sender())
+    try:
+        await c.start()
+        while True:
+            m = await ws.receive()
+            if m['type'] == 'websocket.disconnect':
+                break
+            if m.get('bytes'):
+                await c.hear(np.frombuffer(m['bytes'], np.int16).astype(np.float32) / 32768)
+            elif m.get('text'):
+                m = json.loads(m['text'])
+                if 'played' in m:
+                    c.played(int(m['played']))
+                elif m.get('typed', '').strip():
+                    await c.typed(m['typed'].strip()[:300])
+                elif m.get('hangup'):
+                    break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        c.close()
+        task.cancel()
+        state['busy'] = False
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
+
+if __name__ == '__main__':
+    uvicorn.run(app, host='127.0.0.1', port=PORT, log_level='warning')

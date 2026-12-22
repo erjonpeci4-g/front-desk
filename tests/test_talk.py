@@ -1,0 +1,155 @@
+import sys
+from datetime import datetime
+from pathlib import Path
+import pytest
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from desk.calendar import Book, Taken
+from desk.talk import Desk, State
+
+NOW = datetime(2027, 1, 11, 8)
+
+
+class Call:
+    """Plays a call as (action, words) pairs, saving whenever the desk says so."""
+
+    def __init__(self, book=None):
+        self.book = book or Book()
+        self.desk, self.s = Desk(self.book, lambda: NOW), State()
+
+    def __call__(self, action, said='', heard=None):
+        self.s, self.r = self.desk.step(self.s, action, said)
+        if self.r.write:
+            self.r.write()
+        self.s = self.desk.heard(self.s, self.r, self.r.text if heard is None else heard)
+        return self.r
+
+
+def booked(c, day='thursday', time='two thirty'):
+    c(dict(do='book', service='cleaning', day=day, time=time), 'x')
+    c(dict(do='set', name='maria lopez'), 'x')
+    return c(dict(do='set'), 'two oh two five five five oh one four two')
+
+
+def test_booking():
+    c = Call()
+    r = booked(c)
+    assert "cleaning, Thursday, January 14th at 2:30 PM with Hannah, for Maria Lopez, on 202-555-0142" in r.text
+    assert not c.book.rows('select * from appointments')  # nothing saved before the yes
+    c(dict(do='yes'), 'yes')
+    a = c.book.rows('select * from appointments')
+    assert len(a) == 1 and (a[0]['name'], a[0]['phone'], a[0]['start'], a[0]['staff']) == ('Maria Lopez', '2025550142', '2027-01-14T14:30', 'hannah')
+    assert c(dict(do='no'), 'no').end
+
+
+def test_yes_to_a_read_back_that_was_cut_off_saves_nothing():
+    c = Call()
+    booked(c)
+    c.s = c.desk.heard(c.s, c.r, "So that's a cleaning, Thursday,")
+    r = c(dict(do='yes'), 'yes')
+    assert not c.book.rows('select * from appointments') and 'read that back' in r.text
+    c(dict(do='yes'), 'yes')
+    assert len(c.book.rows('select * from appointments')) == 1
+
+
+def test_a_time_that_was_not_heard_was_not_offered():
+    c = Call()
+    r = c(dict(do='book', service='cleaning', day='Thursday'), 'x')
+    assert len(r.offer) == 2
+    s = c.desk.heard(c.s, r, 'I have Thursday, January 14th at 9 AM,')
+    assert len(s.offered) == 1
+
+
+def test_changed_mind_at_the_read_back():
+    c = Call()
+    booked(c)
+    r = c(dict(do='set', day='Friday'), 'make it friday')
+    assert 'Friday, January 15th at 2:30 PM' in r.text and r.waiting == 'confirm'
+
+
+def test_taken_time_offers_the_nearest():
+    c = Call()
+    c.book.add('A B', '1', 'cleaning', 'hannah', datetime(2027, 1, 14, 14, 30))
+    r = c(dict(do='book', service='cleaning', day='Thursday', time='two thirty'), 'x')
+    assert 'taken' in r.text and [o[0].hour * 60 + o[0].minute for o in r.offer] == [840, 900]
+    c(dict(do='pick', which='second'), 'the second')
+    assert c.s.slot[0] == datetime(2027, 1, 14, 15)
+
+
+@pytest.mark.parametrize('day,time,words', [('Sunday', 'ten', 'closed on Sundays'), ('yesterday', None, 'already passed'), ('February 30th', None, "doesn't exist"),
+                                            ('Thursday', '1:15', 'lunch'), ('Thursday', '7 pm', 'only open'), ('December 1st', None, 'four months'), ('Tuesday the 20th', 'ten', 'is a Wednesday')])
+def test_impossible_requests(day, time, words):
+    a = dict(do='book', service='cleaning', day=day)
+    r = Call()(dict(a, time=time) if time else a, 'x')
+    assert words in r.text
+
+
+def test_move_and_cancel_need_the_right_phone():
+    b = Book()
+    id = b.add('Maria Lopez', '2025550142', 'cleaning', 'hannah', datetime(2027, 1, 14, 14, 30))
+    c = Call(b)
+    c(dict(do='move', day='Friday', time='ten'), 'x')
+    c(dict(do='set', name='Maria Lopez'), 'x')
+    assert "can't find" in c(dict(do='set'), 'two oh two five five five oh one four three').text
+    r = c(dict(do='set'), 'two oh two five five five oh one four two')
+    assert 'from Thursday, January 14th at 2:30 PM, to Friday, January 15th at 10 AM' in r.text
+    c(dict(do='yes'), 'yes')
+    assert b.get(id)['start'] == '2027-01-15T10:00'
+    c(dict(do='cancel'), 'and cancel it')
+    c(dict(do='yes'), 'yes')
+    assert b.get(id)['state'] == 'cancelled'
+
+
+def test_lost_race():
+    c = Call()
+    booked(c)
+    before = c.s
+    s, r = c.desk.step(c.s, dict(do='yes'), 'yes')
+    c.book.add('Quick Person', '1', 'cleaning', 'hannah', datetime(2027, 1, 14, 14, 30))
+    with pytest.raises(Taken):
+        r.write()
+    s, r = c.desk.lost(before)
+    assert 'just taken' in r.text and r.offer
+
+
+def test_side_question_returns_to_the_booking():
+    c = Call()
+    c(dict(do='book', service='cleaning'), 'x')
+    r = c(dict(do='ask', topic='parking'), 'where do I park')
+    assert 'parking' in r.text and r.waiting == 'day'
+
+
+def test_emergency_does_not_need_the_model():
+    r = Call()(dict(do='book', service='toothache'), "I have chest pain and I can't breathe")
+    assert '9 1 1' in r.text and r.act == 'emergency'
+
+
+def test_no_medical_advice_and_handover():
+    c = Call()
+    assert "can't give medical advice" in c(dict(do='medical'), 'x').text
+    c(dict(do='person'), 'I want to talk about my bill')
+    r = c(dict(do='set'), '202 555 0142')
+    m = c.book.rows('select * from messages')
+    assert r.act == 'handover' and m[0]['reason'] == 'I want to talk about my bill' and m[0]['phone'] == '2025550142'
+
+
+def test_stuck_three_times_hands_over():
+    c = Call()
+    [c(dict(do='say'), 'blah') for _ in range(2)]
+    assert 'call you back' in c(dict(do='say'), 'blah').text
+
+
+def test_shortcuts():
+    from desk.brain import shortcut
+    o = State(waiting='offer', offered=[1, 2])
+    assert shortcut('The later one works for me.', o) == {'do': 'pick', 'which': 'second'}
+    assert shortcut('The first one, please.', o)['which'] == 'first'
+    assert shortcut('The first of February.', o) is None and shortcut('Yes, but on Friday.', o) is None
+    assert shortcut("Yep, that's correct.", State(waiting='confirm')) == {'do': 'yes'}
+    assert shortcut('Yes.', State(waiting='name')) is None
+
+
+def test_going_in_circles_hands_over():
+    c = Call()
+    c(dict(do='book', service='cleaning', day='Thursday', time='two thirty'), 'x')
+    c(dict(do='set', time='two thirty'), 'x')
+    assert 'call you back' in c(dict(do='set', time='two thirty'), 'x').text

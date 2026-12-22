@@ -1,0 +1,9 @@
+.venv/
+.venv-app/
+__pycache__/
+.pytest_cache/
+models/
+dist/
+data/
+*.log
+sim.sh

@@ -1,0 +1,28 @@
+{
+  "name": "Fernhill Dental",
+  "emergency_number": "911",
+  "open": {"mon": ["09:00", "17:30"], "tue": ["09:00", "17:30"], "wed": ["09:00", "17:30"], "thu": ["09:00", "17:30"], "fri": ["09:00", "16:00"], "sat": ["09:00", "13:00"]},
+  "lunch": ["13:00", "14:00"],
+  "closed": ["01-01", "12-24", "12-25", "12-26"],
+  "staff": {
+    "lewis": {"say": "Doctor Lewis", "days": ["mon", "tue", "wed", "thu", "fri"]},
+    "novak": {"say": "Doctor Novak", "days": ["mon", "wed", "thu", "fri", "sat"]},
+    "hannah": {"say": "Hannah", "days": ["mon", "tue", "wed", "thu", "fri", "sat"]}
+  },
+  "services": {
+    "check-up": {"say": "check-up", "minutes": 30, "price": 60, "staff": ["lewis", "novak"]},
+    "cleaning": {"say": "cleaning", "minutes": 30, "price": 80, "staff": ["hannah"]},
+    "filling": {"say": "filling", "minutes": 60, "price": 150, "staff": ["lewis", "novak"]},
+    "extraction": {"say": "tooth extraction", "minutes": 60, "price": 180, "staff": ["lewis", "novak"]},
+    "whitening": {"say": "whitening", "minutes": 60, "price": 250, "staff": ["hannah"]},
+    "toothache": {"say": "toothache visit", "minutes": 30, "price": 70, "staff": ["lewis", "novak"]}
+  },
+  "answers": {
+    "hours": "We're open Monday to Thursday nine to five thirty, Friday until four, and Saturday nine to one. We're closed on Sundays.",
+    "address": "We're at 12 Alder Street, right across from the library.",
+    "parking": "There's free parking behind the building.",
+    "insurance": "We take most dental plans. Bring your insurance card, and the front desk will check your cover.",
+    "payment": "You can pay by card or cash after your visit.",
+    "bring": "Please bring a photo ID and your insurance card if you have one."
+  }
+}

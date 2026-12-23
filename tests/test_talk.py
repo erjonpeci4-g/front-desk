@@ -192,3 +192,19 @@ def test_a_misheard_service_is_mended_by_its_sound():
 def test_repeats_only_when_asked():
     from desk.brain import grammar
     assert 'repeat' not in grammar("Hi, I'd like a thing.", State()) and 'repeat' in grammar('Sorry, could you repeat that?', State())
+
+
+def test_corrections():
+    from desk.brain import corrected, mend, shortcut
+    assert corrected("Wednesday next week at 12 o'clock, no wait, sorry, in two weeks on Tuesday at two o'clock.").startswith('in two weeks')
+    assert corrected('Actually I need a cleaning') == 'Actually I need a cleaning'
+    assert mend("Hi, I'd like a tooth pole.") == "Hi, I'd like a tooth pulled."
+    assert shortcut("Exital kit? Yes, that's right.", State(waiting='confirm')) == {'do': 'yes'}
+    assert shortcut("No, not that one. Yes.", State(waiting='confirm')) is None
+
+
+def test_no_it_should_be_tuesday_does_not_cancel():
+    d = Desk(Book(':memory:'), lambda: datetime(2027, 1, 11, 8))
+    s = State(task='book', service='check-up', name='Victor Dixon', phone='3125550166', waiting='confirm', slot=(datetime(2027, 1, 20, 12), 'novak'))
+    s, r = d.step(s, {'do': 'cancel', 'old_day': 'in two weeks on Tuesday'}, "No, it should be in two weeks on Tuesday at two o'clock.")
+    assert s.task == 'book' and s.slot[0] == datetime(2027, 1, 26, 14) and r.waiting == 'confirm'

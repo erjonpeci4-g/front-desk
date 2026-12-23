@@ -12,6 +12,7 @@
 import asyncio, re, time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from difflib import SequenceMatcher
 
 import numpy as np
 
@@ -30,6 +31,16 @@ ECHO = .4  # above this share of our own voice, it is an echo
 NODS = 'mhm mmhm mm-hmm hmm uh-huh huh okay right yeah yep yes sure i see got it alright all right great good cool oh ah aha'.split() + ['i see', 'got it', 'all right', 'uh huh', 'mm hmm']
 LIKELY = {'confirm': [({'do': 'yes'}, 'Yes.')], 'offer': [({'do': 'yes'}, 'Yes.'), ({'do': 'pick', 'which': 'first'}, 'The first one.'), ({'do': 'pick', 'which': 'second'}, 'The second one.')],
           'book_visit': [({'do': 'yes'}, 'Yes.')], 'phone': [({'do': 'set'}, '202 555 0100')], 'more': [({'do': 'no'}, 'No.')]}
+
+
+def without_ours(said, last):
+    """"Shall I book it? Yes." -> "Yes.": the end of our own question sometimes comes back through the microphone."""
+    first, mark, rest = said.partition('?')
+    ours = re.findall(r"[\w']+", last.lower())
+    words = re.findall(r"[\w']+", first.lower())
+    if not mark or not re.search(r'\w', rest) or not words or len(words) > 6 or not last.rstrip().endswith('?'):
+        return said
+    return rest.strip() if SequenceMatcher(None, ' '.join(words), ' '.join(ours[-len(words):])).ratio() > .6 else said
 
 
 @dataclass
@@ -270,13 +281,22 @@ class Call:
     async def _block(self, p, block):
         ms = 1000 * Vad.SIZE / RATE
         level = .6 if self.playing else .45
-        loud = not self.set.room or self.loudness(block, self.talking, learn=not self.playing) > 0  # not the people behind them
+        over = self.loudness(block, self.talking, learn=not self.playing) if self.set.room else 1.
+        loud = over > 0                                            # not the people behind them
+        ours = self.echo_share() if p > level and loud and self.set.barge == 'words' else 0.
+        if self.set.room and loud and ours > .1:                   # what is left without our own voice must still be a caller
+            loud = over + 10 * np.log10(1.001 - min(1., ours)) > 0
+        if ours > ECHO:
+            self.echo_at = self.now()
+            if self.talking and not self.playing and self.theirs < 6:  # so far this was only the end of our own sentence
+                self.ignore('echo')
+                return
+        elif p > level and loud and self.talking:
+            self.theirs += 1
         if p > level and loud:
             self.speech_ms += ms
             if not self.talking and self.speech_ms >= (96 if self.playing else 64):
-                if self.set.barge == 'words' and self.echo_share() > ECHO:
-                    self.echo_at = self.now()
-                else:
+                if ours <= ECHO:
                     self.begin()
             if self.talking and self.speech_ms >= 64:  # a single click is not enough
                 self.drop_guess()                      # they were not finished after all
@@ -289,7 +309,7 @@ class Call:
                 await self._pause()
 
     def begin(self):
-        self.talking, self.quiet, self.words = True, 0., ''
+        self.talking, self.quiet, self.words, self.theirs = True, 0., '', 0
         recent = self.recent[-int(.2 * RATE):] if self.now() - self.echo_at < .7 else self.recent  # not our own last words
         self.utterance, self.waiting_sound = [recent.copy()], [recent.copy()]
         self.stream, self.started = self.ears.stream(), self.now()
@@ -444,17 +464,25 @@ class Call:
             verdict.add_done_callback(lambda f: f.cancelled() or setattr(t, 'finished', f.result()))
         if self.set.careful:
             t.said = await loop.run_in_executor(self.pool, self.ears.read, t.audio)
+            if getattr(t.before, 'waiting', None) == 'phone' and self.set.turn_model and 4 <= len(dates.digits(t.said)) != 10:
+                other = await self.live_words(live)  # it writes "five five five" as 55 now and then: the live model may have all ten
+                t.said = other if len(dates.digits(other)) == 10 else t.said
         else:
-            if self.feeding:
-                await asyncio.wrap_future(self.feeding) if not asyncio.isfuture(self.feeding) else await asyncio.shield(self.feeding)
-            # the live model holds its last words back until it hears more: silence lets them out
-            t.said = await loop.run_in_executor(self.live, self.ears.feed, self.stream, np.zeros(int(RATE * .5), np.float32)) or live
+            t.said = await self.live_words(live)
+        if self.set.barge == 'words':
+            t.said = without_ours(t.said, getattr(t.before, 'last', ''))
         t.marks['words'] = self.now()
         if not re.search(r'\w', t.said):
             t.marks['empty'] = True
             t.ready.set()
             return
         await self.think(t)
+
+    async def live_words(self, live):
+        if self.feeding:
+            await asyncio.wait([self.feeding])
+        # the live model holds its last words back until it hears more: silence lets them out
+        return await asyncio.get_running_loop().run_in_executor(self.live, self.ears.feed, self.stream, np.zeros(int(RATE * .5), np.float32)) or live
 
     async def think(self, t):
         t.action, t.model = await self.brain.decide(t.said, t.before)

@@ -92,16 +92,31 @@ def mend(said):
         for n in (2, 1):
             words = m[2].split()[:n]
             for x in SPOKEN:
-                if len(words) == n and len(k := sounds(''.join(words))) > 3 and k == sounds(x):
+                if len(words) != n:
+                    continue
+                k = sounds(''.join(words))  # the last sound is the one that gets lost: "tooth pole"
+                if len(k) > 3 and k == sounds(x) or n == 2 == len(x.split()) and len(k) > 2 and k == sounds(x)[:-1]:
                     return f"{m[1]} {x}{m[2][len(' '.join(words)):]}"
         return m[0]
     return re.sub(r"\b(an?|my|some) ([a-z'-]+(?: [a-z'-]+)?)", fix, said, count=0, flags=re.I)
+
+
+CORRECTS = re.compile(r"\b(?:no wait(?:,? sorry)?|no,? sorry|wait,? sorry|actually|i mean|make that|scratch that|or rather)\b[, ]*", re.I)
+
+
+def corrected(said):
+    """The part after "no wait, sorry", when it names a day or a time: that is the one they want."""
+    after = CORRECTS.split(said)[-1]
+    return after if after != said and any(dates.spot(after)) else said
 
 
 def shortcut(said, state):
     """Turns that need no model: a bare yes or no, a goodbye, or the digits we asked for."""
     if PLAIN['yes'].match(said) and state.waiting in ('confirm', 'offer', 'more', 'book_visit'):
         return {'do': 'yes'}
+    end = re.split(r'(?<=[.?!])\s+', said.strip())
+    if state.waiting == 'confirm' and len(end) == 2 and PLAIN['yes'].match(end[1]) and not any(dates.spot(end[0])) and not re.search(r"\b(no|not|wait|but|change|cancel)\b", end[0], re.I):
+        return {'do': 'yes'}  # "... it? Yes."
     if PLAIN['no'].match(said) and state.waiting in ('confirm', 'offer', 'more', 'book_visit', 'which'):
         return {'do': 'no'}
     if BACKCHANNEL.match(said) and state.waiting not in ('confirm', 'offer', 'more', 'book_visit'):
@@ -127,7 +142,7 @@ def grammar(said, state):
     lit = q  # a GBNF literal is quoted and escaped the same way
     one = lambda xs: '(' + ' | '.join(lit(x) for x in xs) + ')'
     opt = lambda key, value: f'({lit(chr(44) + q(key) + ":")} {lit(chr(34))} {value} {lit(chr(34))})?' if value else ''
-    days, times = dates.spot(said)
+    days, times = dates.spot(corrected(said))
     busy = {w.lower() for phrase in days + times for w in phrase.split()} | NOT_A_NAME
     words = [w for w in re.findall(r"[^\W\d][\w'-]*", said.replace('’', "'"))][:60]
     named = [i for i, w in enumerate(words) if w.lower() not in busy] if state.waiting == 'name' or NAME_CUE.search(said) else []

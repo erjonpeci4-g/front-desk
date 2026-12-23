@@ -219,3 +219,11 @@ def test_people_talking_behind_the_caller_are_below_the_line():
     caller = [gate(sound(.1), True) for _ in range(40)]
     after = [gate(sound(.03), True) for _ in range(20)]
     assert max(behind[5:]) < 0 and min(caller[4:]) > 0 and max(after[4:]) < 0
+
+
+def test_our_own_question_is_taken_off_the_answer():
+    from desk.call import without_ours
+    ours = "So that's a cleaning. Shall I book it?"
+    assert without_ours('Shall I book it? Yes.', ours) == 'Yes.' and without_ours("Call I book it? Yes, that's right.", ours) == "Yes, that's right."
+    for same in ('Yes.', 'Shall I book it?', 'What does it cost? And is parking free?'):
+        assert without_ours(same, ours) == same

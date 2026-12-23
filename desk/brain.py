@@ -79,6 +79,25 @@ PICK = re.compile(r"^(?:(?:um|uh|okay|ok|yes|yeah|oh|let's|i'll|we'll|do|take|ha
                   r"(?:[, ]*(?:please|then|thanks|thank you|is|works|would be|sounds|be|good|fine|great|perfect|for me|better|best))*[. !]*$", re.I)
 
 
+REPEAT = re.compile(r"\b(repeat|again|pardon|excuse me|once more|come again|say that|slower|slowly|what was that|what did you|(didn't|did not|couldn't|can't) (quite )?(catch|hear|get|understand))\b|^(sorry|what|huh)[?. ]*$", re.I)
+SPOKEN = ['filling', 'cleaning', 'whitening', 'extraction', 'tooth pulled', 'tooth out', 'toothache', 'check-up']
+
+
+def mend(said):
+    """Speech recognition writes "a feeling" for "a filling" and "a toothbold" for "a tooth pulled". When the caller asks for "a ..." that only
+    sounds like something the clinic does, it is that. A sentence that already names a service is left alone."""
+    if any(re.search(rf"\b{x}\b", said, re.I) for x in SPOKEN):
+        return said
+    def fix(m):
+        for n in (2, 1):
+            words = m[2].split()[:n]
+            for x in SPOKEN:
+                if len(words) == n and len(k := sounds(''.join(words))) > 3 and k == sounds(x):
+                    return f"{m[1]} {x}{m[2][len(' '.join(words)):]}"
+        return m[0]
+    return re.sub(r"\b(an?|my|some) ([a-z'-]+(?: [a-z'-]+)?)", fix, said, count=0, flags=re.I)
+
+
 def shortcut(said, state):
     """Turns that need no model: a bare yes or no, a goodbye, or the digits we asked for."""
     if PLAIN['yes'].match(said) and state.waiting in ('confirm', 'offer', 'more', 'book_visit'):
@@ -112,7 +131,9 @@ def grammar(said, state):
     busy = {w.lower() for phrase in days + times for w in phrase.split()} | NOT_A_NAME
     words = [w for w in re.findall(r"[^\W\d][\w'-]*", said.replace('’', "'"))][:60]
     named = [i for i, w in enumerate(words) if w.lower() not in busy] if state.waiting == 'name' or NAME_CUE.search(said) else []
-    acts = ['ask', 'medical', 'emergency', 'person', 'repeat', 'bye', 'wait', 'say', 'book', 'move', 'cancel', 'set']
+    acts = ['ask', 'medical', 'emergency', 'person', 'bye', 'wait', 'say', 'book', 'move', 'cancel', 'set']
+    if REPEAT.search(said):  # only when they ask for it, or a sentence we did not understand would go round in circles
+        acts += ['repeat']
     if state.waiting:
         acts += ['yes', 'no']
     if state.offered or state.waiting == 'which':
@@ -154,7 +175,7 @@ class Brain:
 
     async def decide(self, said, state, shortcuts=True):
         """-> (action, timings). Cancelling this task closes the connection, which stops the model."""
-        t = time.perf_counter()
+        t, said = time.perf_counter(), mend(said)
         if shortcuts and (a := shortcut(said, state)):
             return a, {'ms': 0, 'tokens': 0, 'shortcut': True}
         body = dict(prompt=prompt(said, state), n_predict=90, temperature=0, cache_prompt=True, stop=['<|im_end|>'])

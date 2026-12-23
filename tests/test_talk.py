@@ -179,3 +179,16 @@ def test_half_a_name_is_asked_for_again_once():
     assert 'first and last name' in r.text and r.waiting == 'name'
     s, r = d.step(s, {'do': 'set', 'name': 'Cher'}, 'Cher.')
     assert s.name == 'Cher' and r.waiting == 'phone'
+
+
+def test_a_misheard_service_is_mended_by_its_sound():
+    from desk.brain import mend
+    assert mend("Hi, I'd like a feeling.") == "Hi, I'd like a filling."
+    assert mend('Good morning, can I book a toothbold?') == 'Good morning, can I book a tooth pulled?'
+    for same in ("I'm not feeling well", 'Could I get a cleaning, I have a feeling it is due', 'It is a Friday', 'Can I book a visit for the following Friday?'):
+        assert mend(same) == same
+
+
+def test_repeats_only_when_asked():
+    from desk.brain import grammar
+    assert 'repeat' not in grammar("Hi, I'd like a thing.", State()) and 'repeat' in grammar('Sorry, could you repeat that?', State())

@@ -98,6 +98,7 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 - So it got more help, still before the test: phone numbers that were said as words reach it as digits, and there is a second, shorter prompt that spells out when to call which tool. `evals/pick_baseline.py` tries both prompts with both samplings on the 60 practice callers and keeps the best pair for the test.
 - `pick_baseline.py` on the 60 practice callers as text: long prompt 3 right (advised sampling) and 1 (likeliest word), short prompt **12** and 11. The baseline goes into the test with the short prompt and the advised sampling.
 - The laptop slept from 19:12:25 to 19:31:29 on 23 Dec, during the baseline's practice call dev-030 (1160.9 s in the log). That result (a miss) is set aside and the caller asked again, because of the sleep and not because of the result.
+- Baseline with sound on the 22 practice callers: **2 of 22** right (ours: 22 of 22), reply delay median 2.57 s, 95th percentile 4.64 s. dev-030, asked again, was a miss again. In dev-056 the cafe noise kept it waiting for up to 61 s: it has no way to tell noise from the caller. That counts, it is its own behaviour.
 - What goes wrong in it: it says "I will book your appointment" without calling the tool, asks again for what it was told, and works out wrong dates.
 - A caller who hears the same words for the sixth time in a row hangs up. Same rule for both systems.
 - Text practice of ours after all changes: 60 of 60.

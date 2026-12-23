@@ -102,3 +102,23 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 - What goes wrong in it: it says "I will book your appointment" without calling the tool, asks again for what it was told, and works out wrong dates.
 - A caller who hears the same words for the sixth time in a row hangs up. Same rule for both systems.
 - Text practice of ours after all changes: 60 of 60.
+
+### Final test, ours (23 Dec, 21:47 to 22:59, one go, no sleep, laptop otherwise quiet)
+
+- **102 of 120** calls left the appointment book exactly right: 85%, range 78 to 91%. Practice was 22 of 22, so practice flattered it. The program stays as it was tested; nothing below was repaired afterwards.
+- Reply delay: median **0.89 s** (0.86 to 0.92), 95th percentile 1.57 s, 62% under one second, 781 replies.
+- Real interruptions: 12 of 12 stopped, median 0.68 s, 95th percentile 0.85 s (quieter after 0.03 s, 95th percentile 0.19 s). "Mhm" stopped it wrongly 4 of 23 times.
+- It stopped for nothing 31 times in 955 replies. 29 of them were in the 18 calls with the loudest echo of its own voice, 21 in three calls (test-011, 099, 103).
+- Heard right: names 208 of 268, dates 145 of 148, times 163 of 179, phone numbers 140 of 144.
+
+The 18 misses, by cause:
+
+| Cause | Calls |
+|---|---|
+| "Could I push my appointment?" was not understood as moving it. No practice caller said "push". All five callers who said it failed | 019, 021, 027, 029, 032 |
+| A short answer was misheard ("Correct" as "Direct", "Yes" as "Jess", "The first one" as "Just one"); it asked again, then promised a call back | 004, 045, 067, 075, 085 |
+| "Friday the twenty second" was answered with Friday the 15th | 076, 094 |
+| After "I can't give medical advice" it forgot the service and booked a check-up | 068, 072 |
+| It took its own voice from the caller's loudspeaker for the caller | 099, 103 |
+| A name it could not hear, asked for again and again without offering a person | 043 |
+| Phone number misheard in loud noise; it said so and booked nothing | 113 |

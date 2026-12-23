@@ -322,8 +322,9 @@ async def main():
                     break
                 await asyncio.sleep(4)
                 before = busy()
+            began = time.time()
             r, _ = await run_call(c, kit, setting)
-            r['busy'] = before
+            r |= dict(busy=before, began=round(began, 1), ended=round(time.time(), 1))  # the times are for evals.asleep
             with open(f, 'a', encoding='utf-8') as out:
                 out.write(json.dumps(r) + '\n')
             print(f"{setting} {c.id} {c.kind:11} {'ok  ' if r['ok'] else 'MISS'} {r['why']:30} delays {r['delays']} {r['seconds']} s", flush=True)

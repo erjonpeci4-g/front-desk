@@ -81,6 +81,7 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 1. Voice: the 22 practice callers of `pick16.txt` once with Kokoro and once with Piper voice 27, on the graphics card. Kokoro is taken if its median reply delay is at most one second, otherwise the faster one.
 2. Then nothing in `desk/` or in the settings changes any more. The 120 test callers are scored once with `full` and once with `baseline`. A run that is stopped goes on with the next caller; a caller that was scored is never repeated, except when the program itself could not run (model server gone).
 3. Main number: calls after which the appointment book is exactly right. Also: reply delay (median and 95th percentile, by stage), time to stop when interrupted, wrong stops, and names, dates, times and phone numbers heard right. Ranges by drawing the calls again 2000 times.
+   Added on 23 Dec, still before any test call: a call that overlaps a sleep of the laptop is not valid. It is set aside by the clock (`python -m evals.asleep <results file>`, from the Windows log), whether it was right or not, kept in `evals/results/set-aside.jsonl`, and that caller is asked again. This holds for practice and test calls, for both systems.
 4. What each part adds: one part switched off at a time, on the 22 practice callers, so the test callers stay unused. With 22 calls only big differences in right bookings mean anything; delays have many more measurements.
 5. All callers are simulated: synthetic voices (Piper, LibriTTS-R), sentences written by us, cafeteria sound from the DEMAND recordings. Test callers use other voices, names and phrasings than the practice ones.
 
@@ -95,6 +96,8 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 - Processor-only run after all fixes: 59 of 60 practice callers right.
 - The baseline got 2 of 60 as text, partly because of us: the simulated caller answered only one thing when asked for three, and said the name when it heard "Your name is Walter. Your phone number?". Both corrected, before the test. It stayed at 1 of 60, with the likeliest word and with the sampling its makers advise.
 - So it got more help, still before the test: phone numbers that were said as words reach it as digits, and there is a second, shorter prompt that spells out when to call which tool. `evals/pick_baseline.py` tries both prompts with both samplings on the 60 practice callers and keeps the best pair for the test.
+- `pick_baseline.py` on the 60 practice callers as text: long prompt 3 right (advised sampling) and 1 (likeliest word), short prompt **12** and 11. The baseline goes into the test with the short prompt and the advised sampling.
+- The laptop slept from 19:12:25 to 19:31:29 on 23 Dec, during the baseline's practice call dev-030 (1160.9 s in the log). That result (a miss) is set aside and the caller asked again, because of the sleep and not because of the result.
 - What goes wrong in it: it says "I will book your appointment" without calling the tool, asks again for what it was told, and works out wrong dates.
 - A caller who hears the same words for the sixth time in a row hangs up. Same rule for both systems.
 - Text practice of ours after all changes: 60 of 60.

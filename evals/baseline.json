@@ -1,0 +1,12 @@
+{
+ "chosen": [
+  "short",
+  "advised"
+ ],
+ "right_of_60": {
+  "long+advised": 3,
+  "long+likeliest": 1,
+  "short+advised": 12,
+  "short+likeliest": 11
+ }
+}

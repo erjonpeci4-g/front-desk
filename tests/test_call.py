@@ -241,12 +241,17 @@ def test_an_error_inside_never_leaves_the_caller_in_silence():
     run(f)
 
 
-def test_the_live_model_supplies_a_lost_digit():
+def test_a_number_without_ten_digits_is_listened_to_again_slowed_down():
     async def f():
         a = Line(); await a.greeted()
         a.c.state = State(task='book', waiting='phone')
-        a.ears.read = lambda x: 'Or 155550. 157.'
-        a.ears.feed = lambda s, x: 'four one five five five five oh one five seven'
-        await a.sound(.5, .5); await a.sound(.9)
-        assert not a.c.errors and a.c.log[-1]['said'].startswith('four one five')
+        a.ears.read = lambda x, slower=1.: '415-555-0157' if slower > 1 else 'Or 155550. 157.'
+        await a.sound(.5, .5); await a.sound(1.8)
+        assert not a.c.errors and a.c.log[-1]['said'] == '415-555-0157'
     run(f)
+
+
+def test_or_is_oh_only_between_digits():
+    from desk.call import OR
+    assert OR.sub('oh', 'three one two five five five or one two eight') == 'three one two five five five oh one two eight'
+    assert OR.sub('oh', 'or one five five') == 'or one five five' and OR.sub('oh', 'Or 155550. 157.') == 'Or 155550. 157.'

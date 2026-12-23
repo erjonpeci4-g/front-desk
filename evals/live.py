@@ -33,8 +33,9 @@ SETTINGS = {
     'live-words-only': Settings(careful=False),
     'any-sound-stops': Settings(barge='any'),
     'assume-all-heard': Settings(heard_only=False),
+    'numbers-heard-once': Settings(again=False),
     'no-loudness-gate': Settings(room=False),
-    'baseline': Settings(guess_early=False, turn_model=False, pieces=False, keep=False, ahead=False, barge='off', heard_only=False, room=False),
+    'baseline': Settings(guess_early=False, turn_model=False, pieces=False, keep=False, ahead=False, barge='off', heard_only=False, room=False, again=False),
 }
 
 

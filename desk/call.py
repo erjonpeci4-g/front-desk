@@ -27,6 +27,8 @@ OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|
 STOP = re.compile(r"\b(wait|stop|hold on|hang on|no|sorry|excuse me|actually|one (second|moment|question)|but)\b", re.I)
 
 
+SPOKEN_DIGIT = r'(?:oh|zero|one|two|three|four|five|six|seven|eight|nine)'
+OR = re.compile(rf'(?<=[a-z] )or(?= {SPOKEN_DIGIT}\b)', re.I)  # "five or one" is "five oh one"; at the start it is a lost "four"
 ECHO = .4  # above this share of our own voice, it is an echo
 NODS = 'mhm mmhm mm-hmm hmm uh-huh huh okay right yeah yep yes sure i see got it alright all right great good cool oh ah aha'.split() + ['i see', 'got it', 'all right', 'uh huh', 'mm hmm']
 LIKELY = {'confirm': [({'do': 'yes'}, 'Yes.')], 'offer': [({'do': 'yes'}, 'Yes.'), ({'do': 'pick', 'which': 'first'}, 'The first one.'), ({'do': 'pick', 'which': 'second'}, 'The second one.')],
@@ -54,6 +56,7 @@ class Settings:
     barge: str = 'words'          # 'words': tell "mhm" and echo from a real interruption, 'any': stop at any sound, 'off': never stop
     heard_only: bool = True       # after an interruption, remember only what was heard
     room: bool = True             # learn how loud the room is, and leave out people talking behind the caller
+    again: bool = True            # a phone number without ten digits is listened to again, slowed down
     fixed_wait: float = .8        # seconds of silence that end a turn when there is no turn model
     pause: float = .16            # silence that starts the guess
     quick: float = .24            # wait when the turn model is sure, usual, and when it thinks they will go on
@@ -466,9 +469,13 @@ class Call:
             verdict.add_done_callback(lambda f: f.cancelled() or setattr(t, 'finished', f.result()))
         if self.set.careful:
             t.said = await loop.run_in_executor(self.pool, self.ears.read, t.audio)
-            if getattr(t.before, 'waiting', None) == 'phone' and self.set.turn_model and 4 <= len(dates.digits(t.said)) != 10:
-                other = await self.live_words(t, live)  # it writes "five five five" as 55 now and then: the live model may have all ten
-                t.said = other if len(dates.digits(other)) == 10 else t.said
+            if self.set.again and getattr(t.before, 'waiting', None) == 'phone':  # "five five five" is written as 55 now and then
+                t.said = OR.sub('oh', t.said)
+                for slower in (1.15, 1.3):
+                    if not 4 <= len(dates.digits(t.said)) <= 13 or len(dates.digits(t.said)) == 10:
+                        break
+                    again = await loop.run_in_executor(self.pool, self.ears.read, t.audio, slower)
+                    t.said = again if len(dates.digits(again)) == 10 else t.said
         else:
             t.said = await self.live_words(t, live)
         if self.set.barge == 'words':

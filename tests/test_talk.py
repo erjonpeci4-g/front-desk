@@ -217,3 +217,10 @@ def test_a_service_nobody_named_is_asked_for():
     assert supported({'do': 'book', 'service': 'toothache'}, 'My tooth hurts')['service'] == 'toothache'
     two = State(task='book', waiting='offer', offered=[(datetime(2027, 1, 15, 11, 30), 'lewis'), (datetime(2027, 1, 15, 12), 'lewis')])
     assert shortcut('The second one, please?', two) == {'do': 'pick', 'which': 'second'}
+
+
+def test_a_corrected_name_stays_in_the_booking():
+    d = Desk(Book(':memory:'), lambda: datetime(2027, 1, 11, 8))
+    s = State(task='book', service='toothache', name='Having Fisher', phone='2025550129', waiting='confirm', slot=(datetime(2027, 1, 20, 14), 'lewis'))
+    s, r = d.step(s, {'do': 'cancel', 'name': 'Kevin Fisher'}, 'No, the name is Kevin Fisher.')
+    assert s.task == 'book' and s.name == 'Kevin Fisher' and r.waiting == 'confirm'

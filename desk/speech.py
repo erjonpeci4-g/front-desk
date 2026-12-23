@@ -116,8 +116,10 @@ class Ears:
             self.live.decode_stream(stream)
         return tidy(self.live.get_result(stream))
 
-    def read(self, x):
-        """The careful pass over a whole sentence."""
+    def read(self, x, slower=1.):
+        """The careful pass over a whole sentence. Slowed down it hears repeated digits better."""
+        if slower != 1:
+            x = np.interp(np.arange(0, len(x), 1 / slower), np.arange(len(x)), x).astype(np.float32)
         s = self.careful.create_stream()
         s.accept_waveform(RATE, np.concatenate([np.zeros(1600, np.float32), x, np.zeros(4800, np.float32)]))
         with self.lock:

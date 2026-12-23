@@ -209,3 +209,13 @@ def test_our_own_echo_is_recognised_by_its_sound(caller, low, high):
     x = sum(g * a.c.ours[at - late - int(d * 16000) - 8000:at - late - int(d * 16000)] for d, g in ((0, .15), (.02, .06), (.05, .04)))
     a.c.recent = x + voice_like(2, .5)[:8000] * caller * 5
     assert low <= a.c.echo_share() <= high, a.c.echo_share()
+
+
+def test_people_talking_behind_the_caller_are_below_the_line():
+    from desk.speech import Loudness
+    r, gate = np.random.default_rng(0), Loudness()
+    sound = lambda level: r.normal(0, level, 512).astype(np.float32)
+    behind = [gate(sound(.03), False) for _ in range(60)]
+    caller = [gate(sound(.1), True) for _ in range(40)]
+    after = [gate(sound(.03), True) for _ in range(20)]
+    assert max(behind[5:]) < 0 and min(caller[4:]) > 0 and max(after[4:]) < 0

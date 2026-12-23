@@ -43,6 +43,26 @@ class Vad:
         return float(p[0, 0])
 
 
+class Loudness:
+    """Tells the caller from people talking behind them, which a voice detector alone calls speech. It learns how loud the room is and
+    how loud this caller is, and puts the line between the two. Feed it every 32 ms block; it says how far the sound is above the line, in dB."""
+    SHARE = .3  # of 0.3, 0.45 and 0.6, the one that cut practice sentences short least
+
+    def __init__(self):
+        self.recent, self.room, self.caller = [], [], None
+
+    def __call__(self, x, talking, learn=True):
+        self.recent = (self.recent + [float(np.mean(x ** 2))])[-4:]
+        db = 10 * np.log10(np.mean(self.recent) + 1e-9)
+        if learn or not self.room:
+            self.room = (self.room + [db])[-300:]                 # about ten seconds
+        room = float(np.percentile(self.room, 25)) + 2
+        if talking:
+            self.caller = max(db, self.caller - .02) if self.caller else db
+        line = room + self.SHARE * max(0., (self.caller or room + 10) - room)
+        return db - line
+
+
 def mel_filters(n=80, fft=400):
     """The 80 mel bands Whisper uses (Slaney's scale), written out so no big library is needed."""
     to_hz = lambda m: np.where(m < 15, 200 / 3 * m, 1000 * np.exp(np.log(6.4) / 27 * (m - 15)))

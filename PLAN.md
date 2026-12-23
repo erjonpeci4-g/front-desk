@@ -68,3 +68,6 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 4. `python -m evals.record <id>` for the example call, then try it, and a spoken call, on the page.
 5. Fill in SKILLS.md, write README.md, run `make_zip.py` and test it from an empty folder (ship `data/voice.npz` in it), make `handoff/`.
 6. Remove the `front-desk-cpu` entry from the Desktop `.claude/launch.json` when done.
+
+23 Dec 2026: the batch above never got its turn before the session closed, so it was queued again.
+- Background talk kept the voice detector on for ever (dev-056, real cafeteria sound). A loudness gate now learns the room and the caller and puts a line between them. On 16 practice sentences with noise 5 dB below the voice: started on noise 20 -> 2 times, sentences cut short 13 -> 1. Clean speech unchanged. Setting 0.3 chosen from 0.3, 0.45 and 0.6 on practice voices.

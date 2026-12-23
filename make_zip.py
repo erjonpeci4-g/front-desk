@@ -1,13 +1,13 @@
 """Builds dist/front-desk.zip with only what someone needs to run the app.
 
 python make_zip.py
-The models are not in it: start.py downloads them on the first start.
+The models are not in it: start.py downloads them on the first start. data/voice.npz holds the frequent sentences, already spoken.
 """
 import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FILES = ['start.py', 'app.py', 'requirements.txt', 'README.md', 'app/page.html',
+FILES = ['start.py', 'app.py', 'requirements.txt', 'README.md', 'app/page.html', 'data/voice.npz',
          *[str(p.relative_to(HERE)).replace('\\', '/') for folder in ('desk', 'app/example') for p in sorted((HERE / folder).glob('*')) if p.is_file()]]
 
 out = HERE / 'dist' / 'front-desk.zip'

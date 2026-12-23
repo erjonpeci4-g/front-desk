@@ -18,7 +18,7 @@ import numpy as np
 from . import dates
 from .brain import BACKCHANNEL
 from .calendar import Taken
-from .speech import RATE, Vad, pieces
+from .speech import RATE, Loudness, Vad, pieces
 from .talk import State
 
 # A sentence that ends in one of these is not finished, whatever it sounds like.
@@ -42,6 +42,7 @@ class Settings:
     ahead: bool = True            # make the first words of likely next replies while the caller is still talking
     barge: str = 'words'          # 'words': tell "mhm" and echo from a real interruption, 'any': stop at any sound, 'off': never stop
     heard_only: bool = True       # after an interruption, remember only what was heard
+    room: bool = True             # learn how loud the room is, and leave out people talking behind the caller
     fixed_wait: float = .8        # seconds of silence that end a turn when there is no turn model
     pause: float = .16            # silence that starts the guess
     quick: float = .24            # wait when the turn model is sure, usual, and when it thinks they will go on
@@ -73,7 +74,7 @@ class Call:
     def __init__(self, desk, brain, ears, turn_end, voice, send, settings=None, now=time.perf_counter):
         self.desk, self.brain, self.ears, self.turn_end, self.voice, self.send = desk, brain, ears, turn_end, voice, send
         self.set, self.now = settings or Settings(), now
-        self.vad, self.pool, self.live = Vad(), ThreadPoolExecutor(3), ThreadPoolExecutor(1)
+        self.vad, self.loudness, self.pool, self.live = Vad(), Loudness(), ThreadPoolExecutor(3), ThreadPoolExecutor(1)
         self.state = State()
         self.left = np.zeros(0, np.float32)      # sound not yet given to the speech detector
         self.recent = np.zeros(0, np.float32)    # the last half second, so the first sound of a word is kept
@@ -269,7 +270,8 @@ class Call:
     async def _block(self, p, block):
         ms = 1000 * Vad.SIZE / RATE
         level = .6 if self.playing else .45
-        if p > level:
+        loud = not self.set.room or self.loudness(block, self.talking, learn=not self.playing) > 0  # not the people behind them
+        if p > level and loud:
             self.speech_ms += ms
             if not self.talking and self.speech_ms >= (96 if self.playing else 64):
                 if self.set.barge == 'words' and self.echo_share() > ECHO:
@@ -280,7 +282,7 @@ class Call:
                 self.drop_guess()                      # they were not finished after all
                 self.quiet, self.last_sound = 0., self.now()
         else:
-            if p < .3:
+            if p < .3 or not loud:
                 self.speech_ms = 0
             if self.talking:
                 self.quiet += ms / 1000

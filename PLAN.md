@@ -93,4 +93,8 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 
 - By the rule above the receptionist speaks with Piper voice 27. It is one of the 904 voices that come with the published model (trained on LibriTTS-R, CC BY 4.0). We cloned nobody. No caller has voice 27.
 - Processor-only run after all fixes: 59 of 60 practice callers right.
-- The baseline got 2 of 60 as text, partly because of us: the simulated caller answered only one thing when asked for three, and said the name when it heard "Your name is Walter. Your phone number?". Both corrected, before the test. The baseline also gets the sampling its makers advise against repetition. Both ways of sampling are tried on the practice callers and the better one is used in the test.
+- The baseline got 2 of 60 as text, partly because of us: the simulated caller answered only one thing when asked for three, and said the name when it heard "Your name is Walter. Your phone number?". Both corrected, before the test. It stayed at 1 of 60, with the likeliest word and with the sampling its makers advise.
+- So it got more help, still before the test: phone numbers that were said as words reach it as digits, and there is a second, shorter prompt that spells out when to call which tool. `evals/pick_baseline.py` tries both prompts with both samplings on the 60 practice callers and keeps the best pair for the test.
+- What goes wrong in it: it says "I will book your appointment" without calling the tool, asks again for what it was told, and works out wrong dates.
+- A caller who hears the same words for the sixth time in a row hangs up. Same rule for both systems.
+- Text practice of ours after all changes: 60 of 60.

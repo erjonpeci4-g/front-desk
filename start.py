@@ -85,7 +85,7 @@ def download(name, url):
 def models():
     todo = [n for n in FILES if not (MODELS / n).exists()]
     if todo:
-        print('Downloading the models (2.6 GB, only the first time)...')
+        print('Downloading the models (2.2 GB, only the first time)...')
     for name in todo:
         download(name, FILES[name])
     if not (MODELS / 'llama/llama-server.exe').exists():

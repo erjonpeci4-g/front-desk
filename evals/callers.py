@@ -210,6 +210,10 @@ class Mind:
         """-> what to say, or None to hang up"""
         c, L, t = self.c, self.c.lines, text.lower().replace('’', "'")
         self.told += 1
+        self.heard_before = getattr(self, 'heard_before', 0) + 1 if text == getattr(self, 'last_heard', None) else 0
+        self.last_heard = text
+        if self.heard_before >= 5:  # the same words for the sixth time: nobody stays on the line
+            return None
         if self.over or self.told > 16 or re.search(r'goodbye|\bbye\b', t):
             return None
         if self.told == 1:

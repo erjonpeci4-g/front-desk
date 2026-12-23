@@ -5,6 +5,7 @@ because any sensible system would.
 """
 import json, os, re, time
 from datetime import datetime
+from pathlib import Path
 
 import httpx
 
@@ -29,8 +30,31 @@ Give no medical advice. In an emergency tell the caller to call {CLINIC['emergen
 Services: {'; '.join(f"{k} {v['minutes']} minutes, {v['price']} dollars" for k, v in CLINIC['services'].items())}.
 Open Monday to Thursday 9:00 to 17:30, Friday 9:00 to 16:00, Saturday 9:00 to 13:00, closed Sunday, lunch 13:00 to 14:00. {CLINIC['answers']['address']} {CLINIC['answers']['parking']} {CLINIC['answers']['insurance']}
 You have already answered the call and greeted the caller. Never greet again: help with what they say, and ask for one missing detail at a time."""
-# What the makers of Qwen3 advise for answers without thinking, with their remedy for repetition. EVAL_GREEDY=1 always takes the likeliest word instead.
-SAMPLING = dict(temperature=0) if os.environ.get('EVAL_GREEDY') else dict(temperature=.7, top_p=.8, top_k=20, min_p=0, presence_penalty=1.5, seed=7)
+SHORT = f"""You answer the phone for {CLINIC['name']}, a dental clinic. Today is {callers.NOW:%A, %B %d, %Y}. Reply in one short sentence.
+To book: collect the service, date, time, full name and phone number. Read them back. When the caller says yes, call the book tool.
+To move or cancel: collect the full name and phone number, call the find tool, read the appointment back, and when the caller says yes, call move or cancel.
+Do not ask again for something the caller has already said. If they want a person, call take_message. In an emergency tell them to call {CLINIC['emergency_number']}. Give no medical advice.
+Services: {', '.join(CLINIC['services'])}. Open Monday to Thursday 9:00 to 17:30, Friday 9:00 to 16:00, Saturday 9:00 to 13:00, lunch 13:00 to 14:00. {CLINIC['answers']['parking']} {CLINIC['answers']['insurance']}"""
+PROMPTS = {'long': SYSTEM, 'short': SHORT}
+# "advised" is what the makers of Qwen3 advise for answers without thinking, with their remedy for repetition. "likeliest" always takes the likeliest word.
+SAMPLINGS = {'advised': dict(temperature=.7, top_p=.8, top_k=20, min_p=0, presence_penalty=1.5, seed=7), 'likeliest': dict(temperature=0)}
+CHOICE = Path(__file__).with_name('baseline.json')  # the pair that did best on the practice callers, written by evals/pick_baseline.py
+
+
+def chosen():
+    env = os.environ.get('EVAL_BASELINE')
+    return tuple(env.split('+')) if env else tuple(json.loads(CHOICE.read_text())['chosen']) if CHOICE.exists() else ('long', 'advised')
+
+
+NUMBER = {w: str(i) for i, w in enumerate('zero one two three four five six seven eight nine'.split())} | {'oh': '0', 'o': '0'}
+RUN = re.compile(rf"\b(?:{'|'.join(NUMBER)})(?:[ ,]+(?:{'|'.join(NUMBER)}))" + '{5,}\\b', re.I)
+
+
+def digits(text):
+    """"two oh two, five five five ..." as digits, so the model does not stumble over spelled-out phone numbers."""
+    return RUN.sub(lambda m: ''.join(NUMBER[w] for w in re.findall('[a-z]+', m[0].lower())), text)
+
+
 GREETING = f"Hello, {CLINIC['name']}. I'm the automated assistant. How can I help?"
 
 
@@ -71,12 +95,14 @@ def run_tool(book, name, a, now=callers.NOW):
 class Naive:
     def __init__(self, url='http://127.0.0.1:8031'):
         self.http = httpx.AsyncClient(base_url=url, timeout=60)
+        prompt, sampling = chosen()
+        self.system, self.sampling = PROMPTS[prompt], SAMPLINGS[sampling]
 
     async def turn(self, messages, book):
         """Runs tools until the model has something to say. -> (words, [(tool, arguments, result)], ms)"""
         t, used = time.perf_counter(), []
         for _ in range(5):
-            r = await self.http.post('/v1/chat/completions', json=dict(messages=messages, tools=TOOLS, **SAMPLING, max_tokens=220, chat_template_kwargs={'enable_thinking': False}))
+            r = await self.http.post('/v1/chat/completions', json=dict(messages=messages, tools=TOOLS, **self.sampling, max_tokens=220, chat_template_kwargs={'enable_thinking': False}))
             if r.status_code != 200:  # a tool call too broken to parse
                 messages.append({'role': 'user', 'content': '(system: the last tool call was malformed, try again)'})
                 continue
@@ -99,10 +125,10 @@ class Naive:
 async def call(c, brain):
     book = callers.setup(c)
     before, mind, log, ms = snapshot(book), callers.Mind(c), [('desk', GREETING, None)], []
-    messages, text = [{'role': 'system', 'content': SYSTEM}], GREETING
+    messages, text = [{'role': 'system', 'content': brain.system}], GREETING
     while said := mind.reply(text):
         log.append(('caller', said, None))
-        messages.append({'role': 'user', 'content': said})
+        messages.append({'role': 'user', 'content': digits(said)})
         text, used, t = await brain.turn(messages, book)
         ms.append(t)
         log.append(('desk', text, [(n, a, str(o)[:80]) for n, a, o in used] or None))
@@ -132,7 +158,7 @@ class NaiveCall(Call):
     def __init__(self, book, naive, *args):
         super().__init__(_Plain(), None, *args)
         self.book, self.naive = book, naive
-        self.messages = [{'role': 'system', 'content': SYSTEM}]
+        self.messages = [{'role': 'system', 'content': naive.system}]
 
     async def prepare(self, t, live):
         import asyncio
@@ -143,8 +169,9 @@ class NaiveCall(Call):
             t.marks['empty'] = True
             t.ready.set()
             return
-        self.messages.append({'role': 'user', 'content': t.said})
+        self.messages.append({'role': 'user', 'content': digits(t.said)})
         text, used, ms = await self.naive.turn(self.messages, self.book)
         t.marks['model'], t.model = self.now(), {'ms': ms, 'tools': len(used)}
-        t.action, t.state, t.reply = {'do': [(n, a) for n, a, _ in used]}, State(), Reply(text, act='say')
+        t.action, t.reply = {'do': [(n, a) for n, a, _ in used]}, Reply(text, act='say')
+        t.state = State(last=text, reply=t.reply)
         await self.make_sound(t, text)

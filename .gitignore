@@ -17,3 +17,5 @@ todo.txt
 batch.sh
 cpuall.py
 misses.py
+todo*.txt
+smoke*

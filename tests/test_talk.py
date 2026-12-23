@@ -208,3 +208,12 @@ def test_no_it_should_be_tuesday_does_not_cancel():
     s = State(task='book', service='check-up', name='Victor Dixon', phone='3125550166', waiting='confirm', slot=(datetime(2027, 1, 20, 12), 'novak'))
     s, r = d.step(s, {'do': 'cancel', 'old_day': 'in two weeks on Tuesday'}, "No, it should be in two weeks on Tuesday at two o'clock.")
     assert s.task == 'book' and s.slot[0] == datetime(2027, 1, 26, 14) and r.waiting == 'confirm'
+
+
+def test_a_service_nobody_named_is_asked_for():
+    from desk.brain import shortcut, supported
+    a = {'do': 'book', 'service': 'check-up', 'day': 'January 18th'}
+    assert 'service' not in supported(a, "Hello, Anita Tuzi's direction for January 18th at 10") and supported(a, 'just my yearly check') == a
+    assert supported({'do': 'book', 'service': 'toothache'}, 'My tooth hurts')['service'] == 'toothache'
+    two = State(task='book', waiting='offer', offered=[(datetime(2027, 1, 15, 11, 30), 'lewis'), (datetime(2027, 1, 15, 12), 'lewis')])
+    assert shortcut('The second one, please?', two) == {'do': 'pick', 'which': 'second'}

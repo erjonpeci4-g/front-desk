@@ -76,7 +76,7 @@ BYE = re.compile(r"^((okay|ok|great|thanks|thank you( so much| very much)?|good)
 
 BACKCHANNEL = re.compile(r"^(?:(?:m+[ -]?h+m+|mm+|hm+|uh[ -]?huh|mhm|aha|ah|oh|okay|ok|right|yeah|yep|yes|sure|i see|got it|alright|all right|great|good|cool)[,. !]*)+$", re.I)
 PICK = re.compile(r"^(?:(?:um|uh|okay|ok|yes|yeah|oh|let's|i'll|we'll|do|take|have|say|go|with|then|maybe|i think)[, ]*)*(?:the )?(first|second|earlier|later|last|former|latter)(?: one| time| option| slot)?"
-                  r"(?:[, ]*(?:please|then|thanks|thank you|is|works|would be|sounds|be|good|fine|great|perfect|for me|better|best))*[. !]*$", re.I)
+                  r"(?:[, ]*(?:please|then|thanks|thank you|is|works|would be|sounds|be|good|fine|great|perfect|for me|better|best))*[.?! ]*$", re.I)
 
 
 REPEAT = re.compile(r"\b(repeat|again|pardon|excuse me|once more|come again|say that|slower|slowly|what was that|what did you|(didn't|did not|couldn't|can't) (quite )?(catch|hear|get|understand))\b|^(sorry|what|huh)[?. ]*$", re.I)
@@ -127,6 +127,18 @@ def shortcut(said, state):
         return {'do': 'bye'}
     if state.waiting == 'phone' and len(dates.digits(said)) >= 4 and not re.search(r'\b(no|wait|actually|name)\b', said, re.I):
         return {'do': 'set'}
+
+
+SERVICE_CUES = {'check-up': r"check|exam|look|routine|regular|normal|yearly|annual|inspect", 'cleaning': r"clean|hygien|polish|scale|tartar|plaque", 'filling': r"fill|cavity|cavities|hole|decay",
+                'extraction': r"extract|pull|remov|\bout\b|wisdom", 'whitening': r"whit|bleach|bright|stain",
+                'toothache': r"ache|aching|hurt|pain|sore|sensitive|swollen|swelling|throb|kill|broke|chip|crack|bleed|crown|cap\b|emergency"}
+
+
+def supported(a, said):
+    """A service counts only when something in the sentence points to it. Otherwise the model guessed, and we ask."""
+    if a.get('service') in SERVICE_CUES and not re.search(SERVICE_CUES[a['service']], said, re.I):
+        a = {k: v for k, v in a.items() if k != 'service'}
+    return a
 
 
 def staff_in(said):
@@ -204,4 +216,6 @@ class Brain:
             assert isinstance(a, dict)
         except (ValueError, AssertionError):
             a = {'do': 'say', 'broken': r['content']}
+        if self.constrained:
+            a = supported(a, said)
         return a, {'ms': (time.perf_counter() - t) * 1000, 'tokens': r.get('tokens_predicted', 0), 'read': r.get('timings', {}).get('prompt_n', 0), 'shortcut': False}

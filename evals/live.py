@@ -277,7 +277,7 @@ async def run_call(c, kit, setting, record=False):
         rows.append({k: e.get(k) for k in ('said', 'action', 'reply', 'act', 'finished', 'model', 'tools')} | {'marks': {k: round(v - end, 3) for k, v in m.items() if isinstance(v, float)} if end else {}})
     over = [dict(kind=o['kind'], words=o.get('words'), ducked=round(o['ducked'] - o['at'], 3) if 'ducked' in o else None, stopped=round(o['stopped'] - o['at'], 3) if 'stopped' in o else None) for o in phone.overlaps]
     return dict(id=c.id, kind=c.kind, ok=ok, why=why, delays=[round(d, 3) for d in phone.delays], overlaps=over, noise=c.noise, echo=c.echo, pause=c.pause, lines=phone.lines, turns=rows,
-                underrun=round(phone.underrun, 2), events=[{k: v for k, v in e.items() if k in ('kind', 'why', 'words')} for e in call.events], seconds=round(time.perf_counter() - begun, 1)), phone
+                underrun=round(phone.underrun, 2), errors=[repr(e) for e in call.errors], events=[{k: v for k, v in e.items() if k in ('kind', 'why', 'words')} for e in call.events], seconds=round(time.perf_counter() - begun, 1)), phone
 
 
 def kit_for(settings, voice='kokoro'):

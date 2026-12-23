@@ -7,7 +7,7 @@ import pytest
 
 from desk import call as C
 from desk.calendar import Book
-from desk.talk import Desk
+from desk.talk import Desk, State
 
 NOW = datetime(2027, 1, 11, 8)
 
@@ -227,3 +227,26 @@ def test_our_own_question_is_taken_off_the_answer():
     assert without_ours('Shall I book it? Yes.', ours) == 'Yes.' and without_ours("Call I book it? Yes, that's right.", ours) == "Yes, that's right."
     for same in ('Yes.', 'Shall I book it?', 'What does it cost? And is parking free?'):
         assert without_ours(same, ours) == same
+
+
+def test_an_error_inside_never_leaves_the_caller_in_silence():
+    async def f():
+        a = Line(); await a.greeted()
+        a.ears.words = 'A cleaning, please.'
+        async def broken(*x):
+            raise OSError('the model is gone')
+        a.c.brain.decide = broken
+        await a.sound(.5, .5); await a.sound(1.)
+        assert len(a.c.errors) == 1 and any(k == 'text' and x[0]['kind'] == 'reply' and "didn't catch" in x[0]['text'] for k, *x in a.out)
+    run(f)
+
+
+def test_the_live_model_supplies_a_lost_digit():
+    async def f():
+        a = Line(); await a.greeted()
+        a.c.state = State(task='book', waiting='phone')
+        a.ears.read = lambda x: 'Or 155550. 157.'
+        a.ears.feed = lambda s, x: 'four one five five five five oh one five seven'
+        await a.sound(.5, .5); await a.sound(.9)
+        assert not a.c.errors and a.c.log[-1]['said'].startswith('four one five')
+    run(f)

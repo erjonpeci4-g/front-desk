@@ -20,7 +20,7 @@ from . import dates
 from .brain import BACKCHANNEL
 from .calendar import Taken
 from .speech import RATE, Loudness, Vad, pieces
-from .talk import State
+from .talk import Reply, State
 
 # A sentence that ends in one of these is not finished, whatever it sounds like.
 OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|can|could|would|i|it's|i'm|i'd|of|from|around|about|maybe|because|so|like)[,. ]*$", re.I)
@@ -74,6 +74,7 @@ class Turn:
     reply: object = None
     sound: list = field(default_factory=list)  # (words, samples)
     typed: bool = False
+    stream: object = None                     # the live recogniser's place in this sentence
     ready: asyncio.Event = None               # the first piece can be played
     marks: dict = field(default_factory=dict)
     task: asyncio.Task = None
@@ -97,6 +98,7 @@ class Call:
         self.position = 0                        # samples of it that have come out of their loudspeaker
         self.ducked, self.over = False, False
         self.log = []                            # one entry per turn, with every timing
+        self.errors = []                         # anything that went wrong inside; the caller hears "Sorry, I didn't catch that"
         self.events = []                         # interruptions, and sounds that were ignored
         self.speaker = self.future = None
         self.answering = None                    # (turn, task): decided, but nothing said or saved yet
@@ -448,7 +450,7 @@ class Call:
     def guess(self):
         """Prepare a reply now. It is only used if they really have finished, and saves nothing until then."""
         audio = np.concatenate(self.utterance)
-        self.turn = t = Turn(audio, self.last_sound, ready=asyncio.Event(), before=self.state)
+        self.turn = t = Turn(audio, self.last_sound, ready=asyncio.Event(), before=self.state, stream=self.stream)
         t.marks['pause'] = self.now()
         t.task = asyncio.create_task(self.prepare(t, self.words))
 
@@ -465,10 +467,10 @@ class Call:
         if self.set.careful:
             t.said = await loop.run_in_executor(self.pool, self.ears.read, t.audio)
             if getattr(t.before, 'waiting', None) == 'phone' and self.set.turn_model and 4 <= len(dates.digits(t.said)) != 10:
-                other = await self.live_words(live)  # it writes "five five five" as 55 now and then: the live model may have all ten
+                other = await self.live_words(t, live)  # it writes "five five five" as 55 now and then: the live model may have all ten
                 t.said = other if len(dates.digits(other)) == 10 else t.said
         else:
-            t.said = await self.live_words(live)
+            t.said = await self.live_words(t, live)
         if self.set.barge == 'words':
             t.said = without_ours(t.said, getattr(t.before, 'last', ''))
         t.marks['words'] = self.now()
@@ -478,11 +480,13 @@ class Call:
             return
         await self.think(t)
 
-    async def live_words(self, live):
+    async def live_words(self, t, live):
+        if t.stream is None:
+            return live
         if self.feeding:
             await asyncio.wait([self.feeding])
         # the live model holds its last words back until it hears more: silence lets them out
-        return await asyncio.get_running_loop().run_in_executor(self.live, self.ears.feed, self.stream, np.zeros(int(RATE * .5), np.float32)) or live
+        return await asyncio.get_running_loop().run_in_executor(self.live, self.ears.feed, t.stream, np.zeros(int(RATE * .5), np.float32)) or live
 
     async def think(self, t):
         t.action, t.model = await self.brain.decide(t.said, t.before)
@@ -500,7 +504,11 @@ class Call:
         while not t.ready.is_set() and not t.task.done():
             await asyncio.sleep(.003)
         if t.task.done() and not t.task.cancelled() and t.task.exception():
-            raise t.task.exception()
+            self.errors.append(t.task.exception())  # never leave a caller in silence
+            t.action, t.state = dict(do='say'), t.before
+            sorry = "Sorry, I didn't catch that."
+            t.reply = self.desk.back_to(t.before, sorry, 'How can I help?', None, act='say') if hasattr(self.desk, 'back_to') else Reply(sorry, act='say')
+            t.sound, t.ready, t.task = [], asyncio.Event(), None
         self.answering, self.idle_since = None, self.now()  # from here on it counts
         if t.marks.get('empty'):
             return

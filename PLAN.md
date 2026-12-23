@@ -71,3 +71,15 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 
 23 Dec 2026: the batch above never got its turn before the session closed, so it was queued again.
 - Background talk kept the voice detector on for ever (dev-056, real cafeteria sound). A loudness gate now learns the room and the caller and puts a line between them. On 16 practice sentences with noise 5 dB below the voice: started on noise 20 -> 2 times, sentences cut short 13 -> 1. Clean speech unchanged. Setting 0.3 chosen from 0.3, 0.45 and 0.6 on practice voices.
+- Practice calls with sound, language model on the processor, so delays do not count. All 60 callers: 51 right, then 56 after fixes. Fixes since then are being checked.
+  - The end of our own question came back through the microphone and was glued to the answer ("Shall I book it? Yes."). Now recognised by sound and by words.
+  - "Five five five" loses a five. A number without ten digits is listened to again, slowed by 15%, then 30%. On 18 practice numbers read quickly: 12 right with one listen, 15 with the second; none became ten wrong digits. Tried and dropped: the live recogniser as second opinion (0 of 18) and listening to the two halves (more right, but 2 of 18 were ten wrong digits).
+  - A service counts only when something in the sentence points to it, otherwise we ask. An error inside is answered with "Sorry, I didn't catch that".
+
+### How the final score will be made (written before any test call was run)
+
+1. Voice: the 22 practice callers of `pick16.txt` once with Kokoro and once with Piper voice 27, on the graphics card. Kokoro is taken if its median reply delay is at most one second, otherwise the faster one.
+2. Then nothing in `desk/` or in the settings changes any more. The 120 test callers are scored once with `full` and once with `baseline`. A run that is stopped goes on with the next caller; a caller that was scored is never repeated, except when the program itself could not run (model server gone).
+3. Main number: calls after which the appointment book is exactly right. Also: reply delay (median and 95th percentile, by stage), time to stop when interrupted, wrong stops, and names, dates, times and phone numbers heard right. Ranges by drawing the calls again 2000 times.
+4. What each part adds: one part switched off at a time, on the 22 practice callers, so the test callers stay unused. With 22 calls only big differences in right bookings mean anything; delays have many more measurements.
+5. All callers are simulated: synthetic voices (Piper, LibriTTS-R), sentences written by us, cafeteria sound from the DEMAND recordings. Test callers use other voices, names and phrasings than the practice ones.

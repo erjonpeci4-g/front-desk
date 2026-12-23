@@ -2,7 +2,7 @@
 
 python start.py
 
-First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.6 GB).
+First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.2 GB).
 After that nothing leaves your computer: calls are heard, understood and answered on it.
 """
 import hashlib, socket, subprocess, sys, threading, time, urllib.request, venv, webbrowser, zipfile
@@ -14,14 +14,14 @@ PY = ENV / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
 URL = 'http://127.0.0.1:8018'
 HF = 'https://huggingface.co/'
 LLAMA = 'https://github.com/ggml-org/llama.cpp/releases/download/b13602/llama-b13602-bin-win-vulkan-x64.zip'
-SPEAK, READ, LIVE = 'csukuangfj/kokoro-multi-lang-v1_0', 'csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8', 'csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8'
+SPEAK, READ, LIVE = 'csukuangfj/vits-piper-en_US-libritts_r-medium', 'csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8', 'csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8'
 QWEN = 'https://registry.ollama.ai/v2/library/qwen3/blobs/sha256:3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6'  # exactly the file the results were measured with
 ESPEAK = ['en_dict', 'intonations', 'phondata', 'phondata-manifest', 'phonindex', 'phontab', 'lang/gmw/en', 'lang/gmw/en-US']
 FILES = {
     'silero_vad_v5.onnx': 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx',
     'smart-turn-v3.2-cpu.onnx': HF + 'pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx',
     'Qwen3-1.7B-Q4_K_M.gguf': QWEN,
-    **{f'kokoro/{f}': f'{HF}{SPEAK}/resolve/main/{f}' for f in ['model.onnx', 'voices.bin', 'tokens.txt', 'lexicon-us-en.txt', *['espeak-ng-data/' + e for e in ESPEAK]]},
+    **{f'piper-libritts/{f}': f'{HF}{SPEAK}/resolve/main/{f}' for f in ['en_US-libritts_r-medium.onnx', 'tokens.txt', *['espeak-ng-data/' + e for e in ESPEAK]]},
     **{f'live-80ms/{f}': f'{HF}{LIVE}/resolve/main/{f}' for f in ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']},
     **{f'parakeet-v2/{f}': f'{HF}{READ}/resolve/main/{f}' for f in ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']},
 }

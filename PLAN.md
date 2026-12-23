@@ -40,8 +40,8 @@
 | Parakeet TDT 0.6B v2 int8 | `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8` (from NVIDIA) | 661 MB | CC BY 4.0 |
 | Silero VAD v5 | GitHub `k2-fsa/sherpa-onnx` | 2 MB | MIT |
 | Smart Turn v3.2 | `pipecat-ai/smart-turn-v3` | 8 MB | BSD 2-Clause |
-| Kokoro-82M | `csukuangfj/kokoro-multi-lang-v1_0` | 330 MB | Apache 2.0 |
-| Piper LibriTTS-R, callers only | `csukuangfj/vits-piper-en_US-libritts_r-medium` | 79 MB | CC BY 4.0 (LibriTTS-R) |
+| Kokoro-82M, compared and not shipped | `csukuangfj/kokoro-multi-lang-v1_0` | 330 MB | Apache 2.0 |
+| Piper LibriTTS-R: the receptionist (voice 27) and, with other voices, the callers | `csukuangfj/vits-piper-en_US-libritts_r-medium` | 79 MB | CC BY 4.0 (LibriTTS-R) |
 | Cafe noise, evaluation only | DEMAND, Zenodo 1227121 | 1 channel | CC BY 4.0 |
 | sherpa-onnx 1.13.8 | PyPI | 19 MB | Apache 2.0, contains espeak-ng (GPL 3) |
 
@@ -83,3 +83,14 @@ Practice only, no timings valid: 60/60 as clean text. With sound, on the process
 3. Main number: calls after which the appointment book is exactly right. Also: reply delay (median and 95th percentile, by stage), time to stop when interrupted, wrong stops, and names, dates, times and phone numbers heard right. Ranges by drawing the calls again 2000 times.
 4. What each part adds: one part switched off at a time, on the 22 practice callers, so the test callers stay unused. With 22 calls only big differences in right bookings mean anything; delays have many more measurements.
 5. All callers are simulated: synthetic voices (Piper, LibriTTS-R), sentences written by us, cafeteria sound from the DEMAND recordings. Test callers use other voices, names and phrasings than the practice ones.
+
+### Results of the first run on the graphics card (23 Dec, 22 practice callers per voice)
+
+| Voice | Bookings right | Reply delay, median | 95th percentile |
+|---|---|---|---|
+| Kokoro | 22 of 22 | 2.43 s | 8.85 s |
+| Piper voice 27 | 22 of 22 | **0.74 s** | **1.45 s** |
+
+- By the rule above the receptionist speaks with Piper voice 27. It is one of the 904 voices that come with the published model (trained on LibriTTS-R, CC BY 4.0). We cloned nobody. No caller has voice 27.
+- Processor-only run after all fixes: 59 of 60 practice callers right.
+- The baseline got 2 of 60 as text, partly because of us: the simulated caller answered only one thing when asked for three, and said the name when it heard "Your name is Walter. Your phone number?". Both corrected, before the test. The baseline also gets the sampling its makers advise against repetition. Both ways of sampling are tried on the practice callers and the better one is used in the test.

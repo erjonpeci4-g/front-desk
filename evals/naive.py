@@ -3,7 +3,7 @@
 It is given today's date and has to work out dates itself. The appointment book still refuses double bookings,
 because any sensible system would.
 """
-import json, re, time
+import json, os, re, time
 from datetime import datetime
 
 import httpx
@@ -29,6 +29,8 @@ Give no medical advice. In an emergency tell the caller to call {CLINIC['emergen
 Services: {'; '.join(f"{k} {v['minutes']} minutes, {v['price']} dollars" for k, v in CLINIC['services'].items())}.
 Open Monday to Thursday 9:00 to 17:30, Friday 9:00 to 16:00, Saturday 9:00 to 13:00, closed Sunday, lunch 13:00 to 14:00. {CLINIC['answers']['address']} {CLINIC['answers']['parking']} {CLINIC['answers']['insurance']}
 You have already answered the call and greeted the caller. Never greet again: help with what they say, and ask for one missing detail at a time."""
+# What the makers of Qwen3 advise for answers without thinking, with their remedy for repetition. EVAL_GREEDY=1 always takes the likeliest word instead.
+SAMPLING = dict(temperature=0) if os.environ.get('EVAL_GREEDY') else dict(temperature=.7, top_p=.8, top_k=20, min_p=0, presence_penalty=1.5, seed=7)
 GREETING = f"Hello, {CLINIC['name']}. I'm the automated assistant. How can I help?"
 
 
@@ -74,7 +76,7 @@ class Naive:
         """Runs tools until the model has something to say. -> (words, [(tool, arguments, result)], ms)"""
         t, used = time.perf_counter(), []
         for _ in range(5):
-            r = await self.http.post('/v1/chat/completions', json=dict(messages=messages, tools=TOOLS, temperature=0, max_tokens=220, chat_template_kwargs={'enable_thinking': False}))
+            r = await self.http.post('/v1/chat/completions', json=dict(messages=messages, tools=TOOLS, **SAMPLING, max_tokens=220, chat_template_kwargs={'enable_thinking': False}))
             if r.status_code != 200:  # a tool call too broken to parse
                 messages.append({'role': 'user', 'content': '(system: the last tool call was malformed, try again)'})
                 continue

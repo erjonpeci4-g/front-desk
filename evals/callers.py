@@ -228,6 +228,17 @@ class Mind:
             return self.check(text, days, times)
         if re.search(r'which one|which would you|would (that|either|any of)|\bor\b .*\?|do (any|either)|prefer', t) and len(times) >= 1 and not re.search(r'(your|what|whose) name|phone', t):
             return self.choose(days, times, t)
+        items = self.asked_for(text)
+        self.same = getattr(self, 'same', 0) + 1 if text == getattr(self, 'before', None) else 0
+        self.before = text
+        if self.same >= 2:  # the same words for the third time: tell them everything at once
+            items = ['name', 'phone', 'when'] if c.task != 'cancel' else ['name', 'phone']
+        if len(items) > 1:
+            when = L['when'] if not (L.get('late') and self.changed) else L['final'][0].upper() + L['final'][1:] + '.'
+            say = dict(name=c.name + '.', phone=L['phone'], when=when, service=L['service'])
+            return ' '.join(say[i] for i in items)
+        if items == ['phone']:  # "Your name is Walter. And your phone number?" asks for the number only
+            t = re.sub(r'\bname', '', t)
         if re.search(r'name', t):
             self.named = getattr(self, 'named', 0) + 1
             return L['name'] if self.named == 1 else c.name + '.'
@@ -249,6 +260,13 @@ class Mind:
         if re.search(r"go ahead|take your time|i'm listening|how can i help|yes\?|help you", t):
             return L['open']
         return 'Sorry, could you repeat that?'
+
+    @staticmethod
+    def asked_for(text):
+        """What a receptionist asks for in one go: only the sentences that ask count, not "Your name is Walter."."""
+        asks = ' '.join(s for s in re.split(r'(?<=[.?!])\s+', text) if '?' in s or re.search(r'\b(please (provide|tell|give|share)|i need|i will need|could i have)\b', s, re.I)).lower()
+        found = dict(name=r'\bname\b', phone=r'\bphone\b|\bnumber\b', when=r'\bwhat (day|date|time)|\bwhich (day|date|time)|\bwhen\b|\b(date|day) and time\b|\b(preferred|desired|the) (date|day|time)\b', service=r'\bservice\b|\btype of\b')
+        return [k for k, v in found.items() if re.search(v, asks)]
 
     def slowly(self):
         """Asked again, people read a number out digit by digit."""

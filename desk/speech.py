@@ -172,7 +172,7 @@ def pieces(text):
 class Voice:
     """`say(text)` -> 24 kHz sound as int16. Sentences that come back often are kept."""
 
-    def __init__(self, engine='kokoro', voice=3, speed=1.08, threads=4, keep=400):
+    def __init__(self, engine='piper', voice=27, speed=1., threads=4, keep=400):
         import sherpa_onnx as so
         self.voice, self.speed, self.kept, self.keep, self.lock = voice, speed, OrderedDict(), keep, threading.Lock()
         if engine == 'kokoro':

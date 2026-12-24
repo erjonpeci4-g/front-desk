@@ -94,9 +94,30 @@ def example(name: str):
     return FileResponse(path) if path.exists() else JSONResponse({}, 404)
 
 
+def first_open(book, now):
+    """The day the page opens on: today, or the next day the clinic is open when today is closed or over."""
+    for i in range(14):
+        d = now.date() + timedelta(i)
+        hours = day_view(book, d)['open']
+        if hours and (i or now.hour * 60 + now.minute < hours[1]):
+            return d
+    return now.date()
+
+
+def tip(book, now):
+    """A sentence to try that really works: a day within the week with that time free."""
+    for clock, words in ((14, 30), 'two thirty'), ((10, 0), 'ten in the morning'), ((9, 0), 'nine in the morning'):
+        for i in range(1, 7):
+            d = now.date() + timedelta(i)
+            if any((at.hour, at.minute) == clock for at, _ in book.free('cleaning', [d])):
+                return f"I’d like a cleaning on {d:%A} at {words}."
+    return 'I’d like a cleaning next week.'
+
+
 @app.get('/api/state')
 def get_state():
-    return {**state, 'clinic': CLINIC['name'], 'example': (HERE / 'app/example/call.json').exists(), 'today': str(date.today()),
+    now = datetime.now()
+    return {**state, 'clinic': CLINIC['name'], 'example': (HERE / 'app/example/call.json').exists(), 'today': str(first_open(kit['book'], now)), 'tip': tip(kit['book'], now),
             'staff': {k: v['say'].replace('Doctor', 'Dr') for k, v in CLINIC['staff'].items()}}
 
 

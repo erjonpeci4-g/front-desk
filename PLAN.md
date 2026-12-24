@@ -58,15 +58,9 @@ Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), 
 - Our own echo is recognised by its sound, not only its words: the recogniser turns it into odd words ("so i", "idea") that looked like interruptions. Unit tested; not yet confirmed in whole calls.
 - A single word is not accepted as a name at first ("Emma Dixon" was once heard as "Emerged"): it asks for first and last name.
 
-## Where it stands (24 Dec 2026, 15:30)
+## Where it stands (24 Dec 2026, 21:30)
 
-Done: the final test of our version (102 of 120), all eleven part-by-part checks, the example call, a spoken and a typed call on the page, screenshots.
-
-Left, in this order:
-1. The simple version's test: 62 of 120 callers valid so far, the rest waits for the card (`loop.sh todo-d.txt`, goes on with the next caller by itself). The same turn also runs the 60 practice conversations without the list of valid choices (`free-text`). Then `python -m evals.asleep` and `python -m evals.report test full baseline`.
-2. Results into README.md, SKILLS.md (last row) and below. `python -m evals.handoff`, `handoff/portfolio.md`.
-3. `make_zip.py`, start it from an empty folder and make one call.
-4. Remove `front-desk-cpu` from the Desktop `.claude/launch.json`, delete downloads that are not needed.
+Both final tests, all part-by-part checks, the app, the example call and the documents are done. Left: start the final zip from an empty folder and make one call, then clean up.
 
 ### Earlier notes
 
@@ -110,7 +104,7 @@ Left, in this order:
 - Reply delay: median **0.89 s** (0.86 to 0.92), 95th percentile 1.57 s, 62% under one second, 781 replies.
 - Real interruptions: 12 of 12 stopped, median 0.68 s, 95th percentile 0.85 s (quieter after 0.03 s, 95th percentile 0.19 s). "Mhm" stopped it wrongly 4 of 23 times.
 - It stopped for nothing 31 times in 955 replies. 29 of them were in the 18 calls with the loudest echo of its own voice, 21 in three calls (test-011, 099, 103).
-- Heard right: names 208 of 268, dates 145 of 148, times 163 of 179, phone numbers 140 of 144.
+- Heard right: names 208 of 268, dates 146 of 149, times 159 of 159, phone numbers 147 of 151 (counted again on 24 Dec, see the corrections).
 
 The 18 misses, by cause:
 
@@ -155,3 +149,17 @@ No call overlapped a sleep. The same full setup measured 0.74 s on 23 Dec and 0.
 - **The page** opened on a closed day and suggested a time on a holiday. It now opens on the next open day and suggests a time that is free, checked for every day of a year. The time under each reply came from the wrong moment; it now comes from the call engine and was within 0.07 s of the gap heard from outside, in a normal browser window.
 - **Example call:** practice caller dev-047. Recorded in this order: 043 went wrong ("nine a m" misheard, a message taken), 044 right but with 6.4 s of silence after "go on", 045 and 046 right without an interruption, 047 right with an interruption and kept. It is a chosen example, not a typical one.
 - **Page test:** a synthetic caller was fed into the page's microphone input: booking with an interruption, and a typed call. Nobody has tried it with a real microphone and loudspeaker yet.
+- **Word check, corrected (24 Dec, evening).** `evals.report` took digits of a phone number ("three one two") for times of day when both were in one sentence, and did not count such phone numbers. That made the simple version look deaf for times (448 of 943). Phone numbers are now taken out first, for both systems. Ours changed from dates 145/148, times 163/179, phones 140/144 to 146/149, 159/159, 147/151. Bookings and delays do not use this check.
+- **"9am" as one word.** The recogniser sometimes writes it that way and the desk did not take it for a time; the caller in test-022 had to say it six times (the call still ended right). Repaired in `dates.one_date`, with a test, also after the final score.
+
+### Final test, the simple version (23 and 24 Dec, in four turns on the card)
+
+No call overlapped a sleep except test-020, which was set aside by the clock and asked again.
+
+- **11 of 120** right: 9%, range 5 to 14%. Practice was 2 of 22 with sound and 12 of 60 as text.
+- Reply delay: median **2.94 s** (2.73 to 3.20), 95th percentile 7.41 s, none of 1435 replies under one second. It waits 0.8 s for silence, then each step waits for the one before.
+- It cannot be interrupted, by design: 0 of 12.
+- Heard right: names 661 of 712, dates 366 of 371, times 408 of 409, phone numbers 300 of 349. Hearing is not what makes it fail.
+- We read calls and looked for faults of our own test before accepting so low a score. What happens: it says something is booked without calling the tool, repeats the caller's words back (in roughly one of five replies), works out wrong dates, forgets what it was told. In 7 calls with cafe noise it never answered, because it takes the noise for a caller who goes on speaking. Without those 7 it is 11 of 113, 10%.
+- It is the ordinary design with the same 1.7B model, given the best of two prompts and two samplings. A larger model would do better; the comparison shows what the design adds at this size, not that a language model cannot do it.
+- The list of valid choices, switched off as text on the 60 practice callers: 57 right instead of 60.

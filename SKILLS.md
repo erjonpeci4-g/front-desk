@@ -1,6 +1,6 @@
 # Skills shown, where they are, and what each one changed
 
-Measured effects are filled in from `evals/results` by the final runs. "Not measured yet" means exactly that.
+Effects come from `evals/results`. Practice calls are the 22 with sound used to switch parts off one at a time, so only large differences count.
 
 | Skill | Where | Measured effect |
 |---|---|---|
@@ -11,7 +11,7 @@ Measured effects are filled in from `evals/results` by the final runs. "Not meas
 | Speaking in pieces, keeping frequent sentences, preparing likely replies | `desk/speech.py` (`pieces`, `Voice`), `desk/call.py` (`look_ahead`) | Speaking in pieces: 0.79 s against 0.92 s. Keeping frequent sentences: no clear change. Preparing likely replies: did not help (0.79 s both ways) |
 | Interruption that tells "mhm" and our own echo from a real one | `desk/call.py` (`judge`, `is_echo`, `backchannel`) | 22/22 practice calls right with it, 19/22 when any sound stops the reply; needless stops 1 in 159 replies against 53 in 185. In the final test all 12 real interruptions stopped it, after 0.68 s at the median, but 4 of 23 "mhm" did too |
 | Remembering only what was heard | `desk/call.py` (`heard_text`), `desk/talk.py` (`heard`) | Both practice calls with an interruption went right with it, neither without |
-| Grammar-constrained tool calls on a small model | `desk/brain.py` (`grammar`) | Not measured yet |
-| Dates and times resolved by code | `desk/dates.py` | Not switched off on its own. In the final test 145 of 148 dates were heard right; two of the misses were a fault in this code, repaired afterwards |
+| Grammar-constrained tool calls on a small model | `desk/brain.py` (`grammar`) | As text, 60 practice conversations: 60 right with the limits, 57 without. Small, and only three calls |
+| Dates and times resolved by code | `desk/dates.py` | Not switched off on its own. In the final test 146 of 149 dates were heard right. Two of the 18 missed calls were a fault in this code, repaired afterwards |
 | A book that cannot be double booked | `desk/calendar.py` (`held` primary key) | Tests: two calls for one slot, only one is saved |
-| Evaluation with simulated callers | `evals/callers.py`, `evals/live.py`, `evals/score.py`, `evals/report.py` | 60 practice and 120 test callers |
+| Evaluation with simulated callers | `evals/callers.py`, `evals/live.py`, `evals/score.py`, `evals/report.py` | 60 practice and 120 test callers. The same 120 for both systems: 102 right against 11 for the simple version |

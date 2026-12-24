@@ -101,3 +101,9 @@ def test_a_weekday_and_its_date_are_one_day():
         assert [str(dates.day(p, date(2026, 12, 24)).dates[0]) for p in dates.spot(dates.one_date(said))[0]] == want, said
     for same in ('Monday, Tuesday or Friday', 'On Tuesday, the second one please', "Wednesday the 13th 9 o'clock please."):
         assert dates.one_date(same) == same
+
+
+def test_nine_am_written_as_one_word():
+    """Found in test-022 after the final test: the caller said "nine a m" six times, the recogniser wrote "9am", and it was not taken for a time."""
+    for said, want in (('this Wednesday at 9am.', 540), ('How about 2pm?', 840), ('at 10:30am', 630), ('Friday at 9a.m.', 540)):
+        assert [dates.clock(t).start for t in dates.spot(dates.one_date(said))[1]] == [want], said

@@ -44,10 +44,15 @@ def p(q, key):
     return f
 
 
+WORD = 'zero|oh|o|one|two|three|four|five|six|seven|eight|nine'
+PHONE = re.compile(rf"\b(?:{WORD})(?:[ ,]+(?:{WORD})){{5,}}\b|\(?\d(?:[ ().-]*\d){{5,}}", re.I)
+
+
 def meant(text):
-    """The dates, times and phone digits in a line, as code reads them."""
-    days, times = dates.spot(text)
-    return ([str(d.dates[0]) for x in days if (d := dates.day(x, TODAY)) and d.dates], [t.start for x in times if (t := dates.clock(x))], dates.digits(text))
+    """The dates, times and phone digits in a line, as code reads them. Phone numbers are taken out first: "three one two" is no time of day. "9am" was heard right."""
+    phone = ''.join(dates.digits(m[0]) for m in PHONE.finditer(text))
+    days, times = dates.spot(re.sub(r'(\d)([ap]m)\b', r'\1 \2', PHONE.sub(' ; ', text), flags=re.I))
+    return ([str(d.dates[0]) for x in days if (d := dates.day(x, TODAY)) and d.dates], [t.start for x in times if (t := dates.clock(x))], phone)
 
 
 def words_right(calls, split):
@@ -70,7 +75,6 @@ def words_right(calls, split):
             if len(ph) == 10:
                 n['phone'][0] += ph in phones.replace(' ', '')
                 n['phone'][1] += 1
-                continue
             for x in d:
                 n['date'][0] += x in all_days
                 n['date'][1] += 1

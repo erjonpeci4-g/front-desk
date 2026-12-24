@@ -44,7 +44,8 @@ def as_written(text):
 
 
 def one_date(said):
-    """Write a date as one phrase before it is taken apart: "Tuesday, January 5th" is one day, not a choice of two, and "Friday the twenty second" is the 22nd."""
+    """Write a date as one phrase before it is taken apart: "Tuesday, January 5th" is one day, not a choice of two, and "Friday the twenty second" is the 22nd. "9am" is "9 am"."""
+    said = re.sub(r'(\d)([ap])\.?m\b', r'\1 \2m', said, flags=re.I)
     said = re.sub(r'\b(the|%s),? twenty[ -]second\b' % '|'.join(MONTHS), lambda m: f'{m[1]} 22nd', said, flags=re.I)
     return re.sub(rf"\b({'|'.join(WEEKDAYS)}),\s+(?=(?:the )?(?:{'|'.join(MONTHS)}|\d{{1,2}}(?:st|nd|rd|th))\b)", r'\1 ', said, flags=re.I)
 

@@ -122,3 +122,22 @@ The 18 misses, by cause:
 | It took its own voice from the caller's loudspeaker for the caller | 099, 103 |
 | A name it could not hear, asked for again and again without offering a person | 043 |
 | Phone number misheard in loud noise; it said so and booked nothing | 113 |
+
+### What each part adds (24 Dec, 22 practice callers, one part switched off at a time)
+
+No call overlapped a sleep. The same full setup measured 0.74 s on 23 Dec and 0.79 s here, so differences of about 0.05 s mean nothing. Seven of eleven runs so far.
+
+| Switched off | Right | Reply delay, median | 95th percentile | Under 1 s | Reading |
+|---|---|---|---|---|---|
+| nothing (full) | 22/22 | 0.79 s | 1.66 s | 64% | |
+| early start on a guess | 20/22 | 1.20 s | 2.86 s | 27% | the largest gain in speed |
+| speaking in pieces (wait for the whole reply) | 21/22 | 0.92 s | 1.57 s | 57% | about 0.1 s at the median, none at the 95th percentile |
+| end-of-turn model (fixed wait instead) | 22/22 | 0.84 s | 1.36 s | 82% | did NOT help here: slow turns were quicker without it. 4 wrong stops against 1, too few to conclude |
+| keeping frequent sentences | 22/22 | 0.82 s | 1.43 s | 73% | no clear change in delay. Two interruptions stopped after 1.5 and 2.3 s instead of 0.6 and 0.7 s; only two cases |
+| preparing likely replies | 22/22 | 0.79 s | 1.48 s | 73% | did NOT help |
+| careful second pass (live words only) | 1/22 | 1.10 s | 1.48 s | 50% | needed, but see below |
+
+- Live words only: no phone number was understood in 61 tries. In 60 of them the live model wrote two fives where the caller said three. All our numbers contain 555, because those are reserved for fiction, so this test exaggerates the gain. Counting "oh", "to" and "all" generously as digits would have saved one try. Names: 24 of 46 heard right, against 37 of 44.
+- Early start off: the two misses are misheard phone numbers, not a result of the setting. Four of its calls began while the laptop was busy (over 0.5); without them the median is the same 1.20 s.
+- Whole reply: the one miss (dev-043) misheard "nine a m" twice and took a message instead.
+- With 22 calls, 20, 21 and 22 right are the same result. `desk/` stays frozen: the two parts that did not help were on in the final test and stay on.

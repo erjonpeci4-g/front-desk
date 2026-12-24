@@ -5,10 +5,10 @@ Measured effects are filled in from `evals/results` by the final runs. "Not meas
 | Skill | Where | Measured effect |
 |---|---|---|
 | Streaming audio over WebSocket, 20 ms frames, with own capture and playback worklets | `app.py`, `app/page.html` | Not measured yet |
-| Voice activity and end-of-turn detection from sound and words | `desk/speech.py` (`Vad`, `TurnEnd`), `desk/call.py` (`wait`) | Not measured yet |
-| Overlapping stages: start on a guess, save nothing until the turn is certain | `desk/call.py` (`guess`, `drop_guess`, `answer`) | Not measured yet |
-| Streaming recognition with a careful second pass | `desk/speech.py` (`Ears`) | Not measured yet |
-| Speaking in pieces, keeping frequent sentences, preparing likely replies | `desk/speech.py` (`pieces`, `Voice`), `desk/call.py` (`look_ahead`) | Not measured yet |
+| Voice activity and end-of-turn detection from sound and words | `desk/speech.py` (`Vad`, `TurnEnd`), `desk/call.py` (`wait`) | Did not help: with a fixed wait instead, 22/22 practice calls were still right and the slowest replies were quicker (95th percentile 1.36 s against 1.66 s) |
+| Overlapping stages: start on a guess, save nothing until the turn is certain | `desk/call.py` (`guess`, `drop_guess`, `answer`) | Median reply delay 0.79 s with it, 1.20 s without; 64% against 27% of replies under one second |
+| Streaming recognition with a careful second pass | `desk/speech.py` (`Ears`) | 22/22 practice calls right with the second pass, 1/22 without. Exaggerated by our test: the live model drops a digit in "five five five", and all our made-up numbers contain 555 |
+| Speaking in pieces, keeping frequent sentences, preparing likely replies | `desk/speech.py` (`pieces`, `Voice`), `desk/call.py` (`look_ahead`) | Speaking in pieces: 0.79 s against 0.92 s. Keeping frequent sentences: no clear change. Preparing likely replies: did not help (0.79 s both ways) |
 | Interruption that tells "mhm" and our own echo from a real one | `desk/call.py` (`judge`, `is_echo`, `backchannel`) | Not measured yet |
 | Remembering only what was heard | `desk/call.py` (`heard_text`), `desk/talk.py` (`heard`) | Not measured yet |
 | Grammar-constrained tool calls on a small model | `desk/brain.py` (`grammar`) | Not measured yet |

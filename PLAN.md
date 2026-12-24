@@ -47,7 +47,7 @@
 
 The callers' voices are published synthetic voices. No voice was cloned.
 
-Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), Kokoro int8 (114 MB, slower than full precision here), Piper LJSpeech high (114 MB, public domain).
+Tried and deleted: Kokoro-82M (after the comparison, 24 Dec), Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), Kokoro int8 (114 MB, slower than full precision here), Piper LJSpeech high (114 MB, public domain).
 
 ## What practice calls taught (before the test set was touched)
 
@@ -60,7 +60,9 @@ Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), 
 
 ## Where it stands (24 Dec 2026, 21:30)
 
-Both final tests, all part-by-part checks, the app, the example call and the documents are done. Left: start the final zip from an empty folder and make one call, then clean up.
+Done. After the last repair: 60 of 60 practice conversations as text, 116 other tests and 20 call tests pass. The installation from an empty folder took 24 minutes on a slow network (earlier the same day). The final zip was then unpacked over that folder, started on the graphics card in 34 seconds and booked a visit by typing.
+
+Open: nobody has tried it with a real microphone and loudspeaker, or with real callers.
 
 ### Earlier notes
 

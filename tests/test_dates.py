@@ -90,3 +90,14 @@ def test_times_and_days_as_speech_recognition_writes_them():
     assert days == ['January 18th'] and dates.clock(times[0]).start == 690
     assert dates.spot('Could we do to morrow at twelve?')[0] == ['tomorrow']
     assert dates.digits('My number is 617-555-0128') == '6175550128'
+
+
+def test_a_weekday_and_its_date_are_one_day():
+    """Found on the page after the final test: "Tuesday, January 5th" was offered as "Tuesday" or "January 5th", and the wrong Tuesday was booked."""
+    from datetime import date
+    from desk import dates
+    for said, want in (("a cleaning on Tuesday, January 5th, at 10", ['2027-01-05']), ("Friday, the twenty second, at three", ['2027-01-22']), ('Friday the twenty second', ['2027-01-22']),
+                       ('January twenty second at two', ['2027-01-22']), ('Tuesday, or January 5th', ['2026-12-29', '2027-01-05'])):
+        assert [str(dates.day(p, date(2026, 12, 24)).dates[0]) for p in dates.spot(dates.one_date(said))[0]] == want, said
+    for same in ('Monday, Tuesday or Friday', 'On Tuesday, the second one please', "Wednesday the 13th 9 o'clock please."):
+        assert dates.one_date(same) == same

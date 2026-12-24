@@ -15,6 +15,16 @@ HERE = Path(__file__).resolve().parent
 TODAY = callers.NOW.date()
 
 
+def left_out(calls):
+    """Replies without a measured delay: the desk had stayed silent and asked "Are you still there?", or the turn began during another reply."""
+    pairs = [(a, b) for c in calls for a, b in zip(c['lines'], c['lines'][1:]) if a['who'] == 'caller' and b['who'] == 'desk']
+    delays = [d for c in calls for d in c['delays']]
+    n = max(0, len(pairs) - len(delays))
+    worst = np.array(delays + [99.] * n)
+    return dict(replies=max(len(pairs), len(delays)), left_out=n, after_silence=sum('still there' in b['text'] for _, b in pairs),
+                median_if_slowest=round(float(np.median(worst)), 3), under_1s_if_slowest=round(float(np.mean(worst < 1)), 3))
+
+
 def load(split, setting):
     return [json.loads(x) for x in (HERE / f'results/{split}-{setting}.jsonl').read_text(encoding='utf-8').splitlines()]
 
@@ -102,7 +112,7 @@ def summary(split, setting):
         a[1] += 1
     return dict(calls=len(calls), busy=[round(float(np.percentile([c.get('busy', 0) for c in calls], q)), 2) for q in (50, 95)], right=sum(c['ok'] for c in calls), right_share=round(ok(calls), 3), right_range=span(calls, ok),
                 delay_p50=round(p(50, delay)(calls), 3), delay_p50_range=span(calls, p(50, delay)), delay_p95=round(p(95, delay)(calls), 3), delay_p95_range=span(calls, p(95, delay)),
-                turns=sum(len(c['delays']) for c in calls), under_1s=round(float(np.mean([d < 1 for c in calls for d in c['delays']])), 3),
+                turns=sum(len(c['delays']) for c in calls), no_delay=left_out(calls), under_1s=round(float(np.mean([d < 1 for c in calls for d in c['delays']])), 3),
                 stages_ms=stages(calls), interruptions=interruptions(calls), heard=words_right(calls, split), gaps_s=round(sum(c['underrun'] for c in calls), 1),
                 kinds={k: f'{a}/{b}' for k, (a, b) in kinds.items()}, misses=[f"{c['id']} {c['kind']}: {c['why']}" for c in calls if not c['ok']])
 

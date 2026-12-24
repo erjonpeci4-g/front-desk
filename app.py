@@ -158,16 +158,21 @@ async def call(ws: WebSocket):
     c = Call(desk, kit['brain'], kit['ears'], kit['turn'], kit['voice'], send, Settings())
 
     async def sender():
-        shown = 0
+        fresh = False
         while True:
             kind, x = await out.get()
             if kind == 'bytes':
                 await ws.send_bytes(x)
+                t = c.playing and c.playing['turn']
+                if fresh and t and len(t.audio) and t.marks.get('first_sound'):  # from the end of their last word to our first sound
+                    await ws.send_json({'kind': 'took', 'seconds': t.marks['first_sound'] - t.ended})
+                fresh = False
             else:
                 if x['kind'] == 'reply' and c.playing:
                     t = c.playing['turn']
                     x['ended'] = bool(t.marks.get('decided'))
                 await ws.send_json(x)
+                fresh = fresh or x['kind'] == 'reply'
                 if x['kind'] in ('reply', 'book'):  # turn the book to the day we are talking about
                     offer = c.playing['turn'].reply.offer if c.playing else []
                     if slot := c.state.slot or offer and offer[0]:

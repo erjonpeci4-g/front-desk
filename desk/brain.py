@@ -202,7 +202,7 @@ class Brain:
 
     async def decide(self, said, state, shortcuts=True):
         """-> (action, timings). Cancelling this task closes the connection, which stops the model."""
-        t, said = time.perf_counter(), mend(said)
+        t, said = time.perf_counter(), mend(dates.one_date(said))
         if shortcuts and (a := shortcut(said, state)):
             return a, {'ms': 0, 'tokens': 0, 'shortcut': True}
         body = dict(prompt=prompt(said, state), n_predict=90, temperature=0, cache_prompt=True, stop=['<|im_end|>'])

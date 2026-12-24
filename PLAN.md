@@ -58,16 +58,17 @@ Tried and deleted: Nemotron streaming 0.6B (NVIDIA Open Model License, 660 MB), 
 - Our own echo is recognised by its sound, not only its words: the recogniser turns it into odd words ("so i", "idea") that looked like interruptions. Unit tested; not yet confirmed in whole calls.
 - A single word is not accepted as a name at first ("Emma Dixon" was once heard as "Emerged"): it asks for first and last name.
 
-## Where it stands (22 Dec 2026, 14:05) and what is next
+## Where it stands (24 Dec 2026, 15:30)
 
-Practice only, no timings valid: 60/60 as clean text. With sound, on the processor-only model and before the last two fixes: 5 of the first 7 calls right (misses: dev-001 wrong name, dev-030 echo). The baseline has no valid number yet: its first run (1/60) repeated its greeting because of our prompt, which was then corrected. The 120 test callers have never been scored.
+Done: the final test of our version (102 of 120), all eleven part-by-part checks, the example call, a spoken and a typed call on the page, screenshots.
 
-1. `batch.py` (local, not in Git) waits for the card through `gpu.py` and runs `todo.txt`: baseline as text, then 22 practice calls with sound for each of two voices (Kokoro, Piper 27). Results: `batch/*.log`, `evals/results/dev-*.jsonl`, read with `python -m evals.report dev full full-p27`. It resumes when started again.
-2. Rerun dev-001 and dev-030, choose the voice by reply delay on a quiet laptop, tune on the 60 practice callers only.
-3. Write the final settings here, then score the 120 test calls once: `full` and `baseline`. Switch parts off one at a time on the practice callers.
-4. `python -m evals.record <id>` for the example call, then try it, and a spoken call, on the page.
-5. Fill in SKILLS.md, write README.md, run `make_zip.py` and test it from an empty folder (ship `data/voice.npz` in it), make `handoff/`.
-6. Remove the `front-desk-cpu` entry from the Desktop `.claude/launch.json` when done.
+Left, in this order:
+1. The simple version's test: 62 of 120 callers valid so far, the rest waits for the card (`loop.sh todo-d.txt`, goes on with the next caller by itself). The same turn also runs the 60 practice conversations without the list of valid choices (`free-text`). Then `python -m evals.asleep` and `python -m evals.report test full baseline`.
+2. Results into README.md, SKILLS.md (last row) and below. `python -m evals.handoff`, `handoff/portfolio.md`.
+3. `make_zip.py`, start it from an empty folder and make one call.
+4. Remove `front-desk-cpu` from the Desktop `.claude/launch.json`, delete downloads that are not needed.
+
+### Earlier notes
 
 23 Dec 2026: the batch above never got its turn before the session closed, so it was queued again.
 - Background talk kept the voice detector on for ever (dev-056, real cafeteria sound). A loudness gate now learns the room and the caller and puts a line between them. On 16 practice sentences with noise 5 dB below the voice: started on noise 20 -> 2 times, sentences cut short 13 -> 1. Clean speech unchanged. Setting 0.3 chosen from 0.3, 0.45 and 0.6 on practice voices.
@@ -125,7 +126,7 @@ The 18 misses, by cause:
 
 ### What each part adds (24 Dec, 22 practice callers, one part switched off at a time)
 
-No call overlapped a sleep. The same full setup measured 0.74 s on 23 Dec and 0.79 s here, so differences of about 0.05 s mean nothing. Seven of eleven runs so far.
+No call overlapped a sleep. The same full setup measured 0.74 s on 23 Dec and 0.79 s here, so differences of about 0.05 s mean nothing. The first seven rows ran in one go in the morning, the last four in another in the afternoon, on a slightly busier laptop and without repeating the full setup. Their delays are therefore not compared with it.
 
 | Switched off | Right | Reply delay, median | 95th percentile | Under 1 s | Reading |
 |---|---|---|---|---|---|
@@ -136,8 +137,21 @@ No call overlapped a sleep. The same full setup measured 0.74 s on 23 Dec and 0.
 | keeping frequent sentences | 22/22 | 0.82 s | 1.43 s | 73% | no clear change in delay. Two interruptions stopped after 1.5 and 2.3 s instead of 0.6 and 0.7 s; only two cases |
 | preparing likely replies | 22/22 | 0.79 s | 1.48 s | 73% | did NOT help |
 | careful second pass (live words only) | 1/22 | 1.10 s | 1.48 s | 50% | needed, but see below |
+| telling "mhm" and echo from an interruption (any sound stops it) | 19/22 | 0.97 s | 2.18 s | 53% | 53 needless stops in 185 replies, against 1 in 159. Both callers who say "mhm" lost their booking |
+| remembering only what was heard | 20/22 | 0.98 s | 1.84 s | 54% | both calls with an interruption lost their booking |
+| loudness gate | 21/22 | 0.90 s | 1.84 s | 64% | one of the two cafe calls was lost |
+| second, slowed listen for phone numbers | 22/22 | 0.85 s | 1.60 s | 68% | no effect in these calls |
 
 - Live words only: no phone number was understood in 61 tries. In 60 of them the live model wrote two fives where the caller said three. All our numbers contain 555, because those are reserved for fiction, so this test exaggerates the gain. Counting "oh", "to" and "all" generously as digits would have saved one try. Names: 24 of 46 heard right, against 37 of 44.
 - Early start off: the two misses are misheard phone numbers, not a result of the setting. Four of its calls began while the laptop was busy (over 0.5); without them the median is the same 1.20 s.
 - Whole reply: the one miss (dev-043) misheard "nine a m" twice and took a message instead.
 - With 22 calls, 20, 21 and 22 right are the same result. `desk/` stays frozen: the two parts that did not help were on in the final test and stay on.
+
+### Corrections and one repair after the final test (24 Dec)
+
+- **Reply delay, corrected.** The measured delays leave out 52 of the 833 replies in the final test. 29 of them came after about 7 seconds of silence, when the desk asked "Are you still there?" (mostly after "push my appointment" and "Okay, sorry, go on"). The others began while another reply was under way. Counting all 52 as the slowest, the median is 0.92 s instead of 0.89 s and 58% of replies come within a second instead of 62%. These are the numbers we publish. The 95th percentile, 1.57 s, holds only for the 781 measured replies. `evals.report` now prints this.
+- **Wrong day booked.** A spoken call on the page said "Tuesday, January 5th". It was heard correctly, but code split it at the comma into two choices, and Tuesday December 29th was booked. No test caller uses that phrasing, so the test could not show it. The same code cut "Friday the twenty second" to "Friday the twenty", which caused two of the 18 misses (076, 094).
+  Repaired with `dates.one_date`, with a test. The final score belongs to the version before the repair (commit `886b992`) and was not run again. After the repair: 60 of 60 practice conversations as text, all call tests pass, and the same spoken call books January 5th.
+- **The page** opened on a closed day and suggested a time on a holiday. It now opens on the next open day and suggests a time that is free, checked for every day of a year. The time under each reply came from the wrong moment; it now comes from the call engine and was within 0.07 s of the gap heard from outside, in a normal browser window.
+- **Example call:** practice caller dev-047. Recorded in this order: 043 went wrong ("nine a m" misheard, a message taken), 044 right but with 6.4 s of silence after "go on", 045 and 046 right without an interruption, 047 right with an interruption and kept. It is a chosen example, not a typical one.
+- **Page test:** a synthetic caller was fed into the page's microphone input: booking with an interruption, and a typed call. Nobody has tried it with a real microphone and loudspeaker yet.

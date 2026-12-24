@@ -1,0 +1,370 @@
+{
+ "audio": "call.mp3",
+ "caller": "synthetic",
+ "id": "dev-047",
+ "ok": true,
+ "delays": [
+  2.337,
+  1.468,
+  0.958,
+  0.469,
+  1.434
+ ],
+ "overlaps": [
+  {
+   "kind": "cut",
+   "words": "Excuse me, one question.",
+   "ducked": 0.005,
+   "stopped": 0.484
+  }
+ ],
+ "seconds": 48.1,
+ "days": [
+  {
+   "day": "2027-01-25",
+   "open": [
+    540,
+    1050
+   ],
+   "lunch": [
+    780,
+    840
+   ],
+   "in": [
+    "lewis",
+    "novak",
+    "hannah"
+   ],
+   "visits": [
+    {
+     "id": 42,
+     "name": "Vera Nash",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T09:00",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 48,
+     "name": "Lisa Pike",
+     "service": "toothache",
+     "staff": "novak",
+     "start": "2027-01-25T12:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 43,
+     "name": "Heidi Doyle",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T14:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 47,
+     "name": "Beth Shaw",
+     "service": "whitening",
+     "staff": "hannah",
+     "start": "2027-01-25T15:00",
+     "minutes": 60,
+     "source": "seed"
+    },
+    {
+     "id": 44,
+     "name": "Karl Lamb",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 45,
+     "name": "Fiona Pike",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 46,
+     "name": "Stan Lamb",
+     "service": "extraction",
+     "staff": "novak",
+     "start": "2027-01-25T16:00",
+     "minutes": 60,
+     "source": "seed"
+    }
+   ]
+  },
+  {
+   "day": "2027-01-25",
+   "open": [
+    540,
+    1050
+   ],
+   "lunch": [
+    780,
+    840
+   ],
+   "in": [
+    "lewis",
+    "novak",
+    "hannah"
+   ],
+   "visits": [
+    {
+     "id": 42,
+     "name": "Vera Nash",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T09:00",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 48,
+     "name": "Lisa Pike",
+     "service": "toothache",
+     "staff": "novak",
+     "start": "2027-01-25T12:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 43,
+     "name": "Heidi Doyle",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T14:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 47,
+     "name": "Beth Shaw",
+     "service": "whitening",
+     "staff": "hannah",
+     "start": "2027-01-25T15:00",
+     "minutes": 60,
+     "source": "seed"
+    },
+    {
+     "id": 44,
+     "name": "Karl Lamb",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 45,
+     "name": "Fiona Pike",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 46,
+     "name": "Stan Lamb",
+     "service": "extraction",
+     "staff": "novak",
+     "start": "2027-01-25T16:00",
+     "minutes": 60,
+     "source": "seed"
+    }
+   ]
+  },
+  {
+   "day": "2027-01-25",
+   "open": [
+    540,
+    1050
+   ],
+   "lunch": [
+    780,
+    840
+   ],
+   "in": [
+    "lewis",
+    "novak",
+    "hannah"
+   ],
+   "visits": [
+    {
+     "id": 42,
+     "name": "Vera Nash",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T09:00",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 48,
+     "name": "Lisa Pike",
+     "service": "toothache",
+     "staff": "novak",
+     "start": "2027-01-25T12:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 91,
+     "name": "Julia Sullivan",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T14:00",
+     "minutes": 30,
+     "source": "call"
+    },
+    {
+     "id": 43,
+     "name": "Heidi Doyle",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T14:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 47,
+     "name": "Beth Shaw",
+     "service": "whitening",
+     "staff": "hannah",
+     "start": "2027-01-25T15:00",
+     "minutes": 60,
+     "source": "seed"
+    },
+    {
+     "id": 44,
+     "name": "Karl Lamb",
+     "service": "check-up",
+     "staff": "lewis",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 45,
+     "name": "Fiona Pike",
+     "service": "check-up",
+     "staff": "novak",
+     "start": "2027-01-25T15:30",
+     "minutes": 30,
+     "source": "seed"
+    },
+    {
+     "id": 46,
+     "name": "Stan Lamb",
+     "service": "extraction",
+     "staff": "novak",
+     "start": "2027-01-25T16:00",
+     "minutes": 60,
+     "source": "seed"
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "kind": "desk",
+   "at": 0.04,
+   "text": "Hello, Fernhill Dental. I'm the automated assistant. How can I help?",
+   "took": null
+  },
+  {
+   "kind": "day",
+   "at": 0.04,
+   "n": 1
+  },
+  {
+   "kind": "cut",
+   "at": 1.88,
+   "text": "Hello, Fernhill Dental. I'm the"
+  },
+  {
+   "kind": "caller",
+   "at": 1.89,
+   "text": "Excuse me, one question."
+  },
+  {
+   "kind": "desk",
+   "at": 3.36,
+   "text": "Hello, Fernhill Dental. I'm the automated assistant. How can I help?",
+   "took": null
+  },
+  {
+   "kind": "caller",
+   "at": 6.37,
+   "text": "Okay, sorry, go on."
+  },
+  {
+   "kind": "caller",
+   "at": 8.2,
+   "text": "Good morning, can I book a regular check-up for January twenty fifth at two P M?"
+  },
+  {
+   "kind": "desk",
+   "at": 14.76,
+   "text": "Monday, January 25th at 2 PM with Doctor Lewis is free. What name is it for?",
+   "took": 2.32
+  },
+  {
+   "kind": "caller",
+   "at": 20.83,
+   "text": "Julia Sullivan."
+  },
+  {
+   "kind": "desk",
+   "at": 22.8,
+   "text": "Thanks, Julia. And your phone number?",
+   "took": 1.47
+  },
+  {
+   "kind": "caller",
+   "at": 26.1,
+   "text": "It's six one seven, five five five, oh one five one."
+  },
+  {
+   "kind": "desk",
+   "at": 30.16,
+   "text": "So that's a check-up, Monday, January 25th at 2 PM with Doctor Lewis, for Julia Sullivan, on 617-555-0151. Shall I book it?",
+   "took": 0.94
+  },
+  {
+   "kind": "caller",
+   "at": 40.09,
+   "text": "Yes."
+  },
+  {
+   "kind": "day",
+   "at": 40.7,
+   "n": 2
+  },
+  {
+   "kind": "desk",
+   "at": 40.7,
+   "text": "You're booked, Julia. Anything else?",
+   "took": 0.45
+  },
+  {
+   "kind": "caller",
+   "at": 43.7,
+   "text": "No, that's all. Thank you."
+  },
+  {
+   "kind": "desk",
+   "at": 45.8,
+   "text": "Thanks for calling Fernhill Dental. Goodbye!",
+   "took": 1.41
+  }
+ ]
+}

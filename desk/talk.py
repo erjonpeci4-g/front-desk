@@ -115,7 +115,7 @@ class Desk:
         if len(phone) == 11 and phone[0] == '1':
             phone = phone[1:]
         if do in ('move', 'cancel') and s.task == 'book' and s.slot and not re.search(r'\b(cancel|move|reschedule|existing|already)\b', said, re.I):
-            days, times = dates.spot(said)  # "no, it should be Tuesday at two" corrects this booking, it does not cancel another
+            days, times = dates.spot(dates.one_date(said))  # "no, it should be Tuesday at two" corrects this booking, it does not cancel another
             do, a = 'set', dict({k: a[k] for k in ('name', 'service', 'staff') if a.get(k)}, day=a.get('day') or a.get('old_day') or (days or [''])[-1], time=a.get('time') or (times or [''])[-1])
         if do in ('book', 'move', 'cancel') and do != s.task:
             if s.task and self.only_details(a) and not re.search(r'\b(book|cancel|move|reschedule|change|another|new)\b', said, re.I):

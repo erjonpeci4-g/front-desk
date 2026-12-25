@@ -15,6 +15,7 @@ import numpy as np
 
 from desk.brain import Brain
 from desk.call import Call, Settings
+from desk.power import full_speed
 from desk.speech import RATE, Ears, TurnEnd, Voice, spoken
 from desk.talk import Desk
 from evals import callers
@@ -281,8 +282,9 @@ async def run_call(c, kit, setting, record=False):
                 underrun=round(phone.underrun, 2), errors=[repr(e) for e in call.errors], events=[{k: v for k, v in e.items() if k in ('kind', 'why', 'words')} for e in call.events], seconds=round(time.perf_counter() - begun, 1)), phone
 
 
-def kit_for(settings, voice='27'):
-    kit = dict(ears=Ears(careful=any(s != 'live-words-only' for s in settings)), turn=TurnEnd(), voice=Voice('kokoro', 3, 1.08) if voice == 'kokoro' else Voice(voice=int(voice)), mouth=Mouth(), bed=noise_bed(), brain=Brain())
+def kit_for(settings, voice='supertonic'):
+    full_speed()
+    kit = dict(ears=Ears(careful=any(s != 'live-words-only' for s in settings)), turn=TurnEnd(), voice=Voice('kokoro', 3, 1.08) if voice == 'kokoro' else Voice() if voice == 'supertonic' else Voice('piper', int(voice)), mouth=Mouth(), bed=noise_bed(), brain=Brain())
     if any(s.startswith('baseline') for s in settings):
         from evals.naive import Naive
         kit['naive'] = Naive()
@@ -295,7 +297,7 @@ async def main():
     p.add_argument('settings', nargs='+')
     p.add_argument('--only')
     p.add_argument('--first', type=int)
-    p.add_argument('--voice', default='27', help="kokoro, or the number of a Piper voice")
+    p.add_argument('--voice', default='supertonic', help="supertonic, kokoro, or the number of a Piper voice")
     p.add_argument('--tag', default='', help='added to the name of the results file')
     p.add_argument('--quiet', type=int, default=0, help='wait up to this many times 5 s for other programs to calm down')
     p.add_argument('--minutes', type=float, default=80)

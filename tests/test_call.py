@@ -183,7 +183,7 @@ def test_warm_sentences_are_kept_on_disk(tmp_path):
     class Keeping(Voice):
         made = 0
 
-        def say(self, text):
+        def say(self, text, steps=None):
             if text.strip() not in self.kept:
                 self.made += 1
                 self.kept[text.strip()] = super().say(text)

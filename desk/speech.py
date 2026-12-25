@@ -143,7 +143,7 @@ def number(n):
 def spoken(text):
     """Written text as it should be said: 2:30 PM, 21st, 202-555-0142."""
     group = lambda g: ' '.join('oh' if c == '0' else ONES[int(c)] for c in g)
-    text = re.sub(r'\b(\d{3})-(\d{3})-(\d{4})\b', lambda m: f'{group(m[1])}, {group(m[2])}, {group(m[3])}', text)
+    text = re.sub(r'(\+?)\b(\d+(?:-\d+)+)\b', lambda m: ('plus ' if m[1] else '') + ', '.join(group(g) for g in m[2].split('-')), text)
     text = re.sub(r'\b(?:\d ){2}\d\b', lambda m: group(m[0].replace(' ', '')), text)
     text = re.sub(r'\b(\d{1,2}):(\d\d)\b', lambda m: number(int(m[1])) + ' ' + ('oh ' if m[2][0] == '0' else '') + number(int(m[2])), text)
     text = re.sub(r'\b(\d{1,2})(st|nd|rd|th)\b', lambda m: NTHS.get(int(m[1])) or TENS[int(m[1]) // 10] + ' ' + NTHS[int(m[1]) % 10], text)
@@ -172,10 +172,17 @@ def pieces(text):
 class Voice:
     """`say(text)` -> 24 kHz sound as int16. Sentences that come back often are kept."""
 
-    def __init__(self, engine='piper', voice=27, speed=1., threads=4, keep=400):
+    def __init__(self, engine='supertonic', voice=None, speed=None, threads=4, keep=400):
         import sherpa_onnx as so
-        self.voice, self.speed, self.kept, self.keep, self.lock = voice, speed, OrderedDict(), keep, threading.Lock()
-        if engine == 'kokoro':
+        own = engine == 'supertonic'
+        self.voice, self.speed = (0 if own else 27) if voice is None else voice, speed or (1.05 if own else 1.)
+        self.kept, self.keep, self.lock = OrderedDict(), keep, threading.Lock()
+        self.steps, self.gain = (5, 1.7) if own else (None, 1.)  # fewer steps are faster but start to swallow words
+        if own:
+            d = MODELS / 'supertonic-3'
+            conf = dict(supertonic=so.OfflineTtsSupertonicModelConfig(tts_json=str(d / 'tts.json'), unicode_indexer=str(d / 'unicode_indexer.bin'), voice_style=str(d / 'voice.bin'),
+                                                                      **{k: str(d / f'{k}.int8.onnx') for k in ('duration_predictor', 'text_encoder', 'vector_estimator', 'vocoder')}))
+        elif engine == 'kokoro':
             d = MODELS / 'kokoro'
             model = d / 'model.onnx' if (d / 'model.onnx').exists() else d / 'model.int8.onnx'
             conf = dict(kokoro=so.OfflineTtsKokoroModelConfig(model=str(model), voices=str(d / 'voices.bin'), tokens=str(d / 'tokens.txt'),
@@ -189,15 +196,23 @@ class Voice:
     def known(self, text):
         return text.strip() in self.kept
 
-    def say(self, text, voice=None, speed=None):
+    def make(self, text, voice, speed, steps):
+        if not self.steps:
+            return self.tts.generate(text, sid=voice, speed=speed)
+        from sherpa_onnx import GenerationConfig
+        g = GenerationConfig()
+        g.sid, g.speed, g.num_steps, g.extra = voice, speed, steps or self.steps, {'lang': 'en'}
+        return self.tts.generate(text, g)
+
+    def say(self, text, voice=None, speed=None, steps=None):
         text = text.strip()
         plain = voice is None and speed is None
         if plain and text in self.kept:
             self.kept.move_to_end(text)
             return self.kept[text]
         with self.lock:
-            g = self.tts.generate(spoken(text), sid=self.voice if voice is None else voice, speed=speed or self.speed)
-        x = np.asarray(g.samples, np.float32)
+            g = self.make(spoken(text), self.voice if voice is None else voice, speed or self.speed, steps)
+        x = np.asarray(g.samples, np.float32) * self.gain
         if g.sample_rate != self.rate and len(x):
             n = int(len(x) * self.rate / g.sample_rate)
             x = np.fft.irfft(np.fft.rfft(x), n).astype(np.float32) * (n / len(x))

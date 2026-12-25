@@ -3,6 +3,7 @@ from datetime import datetime
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from desk import dates
 from desk.calendar import Book, Taken
 from desk.talk import Desk, State
 
@@ -224,3 +225,105 @@ def test_a_corrected_name_stays_in_the_booking():
     s = State(task='book', service='toothache', name='Having Fisher', phone='2025550129', waiting='confirm', slot=(datetime(2027, 1, 20, 14), 'lewis'))
     s, r = d.step(s, {'do': 'cancel', 'name': 'Kevin Fisher'}, 'No, the name is Kevin Fisher.')
     assert s.task == 'book' and s.name == 'Kevin Fisher' and r.waiting == 'confirm'
+
+
+def at_the_phone():
+    c = Call()
+    c(dict(do='book', service='cleaning', day='Thursday', time='two thirty'), 'x')
+    c(dict(do='set', name='Erjon Peci'), 'x')
+    assert c.r.waiting == 'phone'
+    return c
+
+
+def say(c, said):
+    from desk.brain import shortcut
+    return c(shortcut(said, c.s) or dict(do='say'), said)
+
+
+@pytest.mark.parametrize('said,kept', [('044 123 456', '044123456'), ('zero forty four, one twenty three, four fifty six', '044123456'), ('+383 44 123 456', '+38344123456'),
+                                       ('two oh two, five five five, oh one four two', '2025550142')])
+def test_numbers_from_here_and_abroad(said, kept):
+    c = at_the_phone()
+    assert say(c, said).waiting == 'confirm' and c.s.phone == kept
+
+
+def test_a_number_in_two_goes():
+    c = at_the_phone()
+    assert 'What comes next' in say(c, 'zero four four').text
+    assert say(c, 'one two three, four five six').waiting == 'confirm' and c.s.phone == '044123456'
+
+
+def test_starting_the_number_over():
+    c = at_the_phone()
+    say(c, 'two oh two, five five five')
+    assert say(c, 'two oh two, five five five, oh one four two').waiting == 'confirm' and c.s.phone == '2025550142'
+
+
+def test_asking_to_type_is_understood_and_never_punished():
+    c = at_the_phone()
+    texts = [say(c, x).text for x in ('Can I leave my number as a text?', "I'd like to text you my number instead.", 'Can I type it?', 'I want to type it.')]
+    assert all('screen' in t for t in texts) and texts[0] != texts[1] and c.s.task == 'book'
+    assert say(c, '044123456').waiting == 'confirm'
+
+
+def test_why_and_no_to_the_number():
+    c = at_the_phone()
+    assert 'reach you' in say(c, 'Why do you keep asking me that?').text
+    assert 'without a number' in say(c, "I don't want to give my number.").text
+    r = say(c, 'No.')
+    assert r.waiting == 'more' and not c.book.rows('select * from appointments')
+
+
+def test_the_morning_one():
+    from desk import dates
+    assert dates.spot('The morning one.')[1] == ['morning'] and dates.spot('Friday afternoon one thirty')[1] == ['afternoon one thirty']
+    c = Call()
+    r = c(dict(do='book', service='cleaning', day='Thursday'), 'x')
+    first = r.offer[0]
+    assert c(dict(do='set', time='morning'), 'The morning one.').waiting == 'name' and c.s.slot == first
+    c = Call()
+    c(dict(do='book', service='cleaning', day='Thursday'), 'x')
+    assert c(dict(do='set', time='morning'), 'Something else in the morning.').waiting == 'offer'
+
+
+def test_a_question_is_not_asked_twice_in_the_same_words():
+    c = at_the_phone()
+    a = c.r.text
+    b = c(dict(do='say'), 'blah').text
+    assert 'And your phone number?' in a and 'phone number?' not in b and 'reach you' in b
+
+
+def test_the_same_number_written_two_ways():
+    b = Book()
+    b.add('Erjon Peci', '044123456', 'cleaning', 'hannah', datetime(2027, 1, 14, 14, 30))
+    assert b.find(None, NOW, '+38344123456') and not b.find(None, NOW, '+38344123457')
+
+
+def test_a_hello_is_answered():
+    from desk.brain import shortcut
+    c = Call()
+    assert shortcut('Hello?', c.s) == {'do': 'hello'} and 'How can I help' in c(dict(do='hello'), 'Hello?').text
+
+
+def test_numbers_are_read_out_digit_by_digit():
+    from desk.speech import spoken
+    assert spoken('on 044-123-456.') == 'on oh four four, one two three, four five six.' and spoken('+383-44-123-456').startswith('plus three eight three, four four')
+
+
+def test_a_time_or_date_in_the_same_breath_is_not_part_of_the_number():
+    for said in ("Martin Reid, it's 3125550187. How about Tuesday next week at 9 a.m.?", "It's 312-555-0187, for 9am.", "312 555 0187, on January 5th at 2:30 PM", "312-555-0187 at 9 a m"):
+        assert dates.phone(said) == '3125550187', said
+    assert dates.phone('044 123 456') == '044123456'
+
+
+def test_the_practice_caller_understands_every_question_we_can_ask():
+    from desk.talk import AGAIN
+    from evals import callers
+    caller = callers.make('dev')[0]
+    for q in [t for a, b in AGAIN.items() for t in (a, *b)]:
+        if 'catch' in q or 'missed' in q or 'did not get' in q:
+            continue
+        c = callers.Mind(caller)
+        c.reply('Hello.')
+        full = "So that's a check-up, Tuesday, January 5th at 9 AM with Hannah, for Martin Reed, on 312-555-0187. " if 'save' in q or 'Shall' in q else 'I have Tuesday, January 5th at 9 AM, or 2 PM. ' if 'first' in q or 'either' in q or 'Which would' in q else ''
+        assert c.reply(full + q) != 'Sorry, could you repeat that?', q

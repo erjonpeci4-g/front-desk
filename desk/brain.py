@@ -86,6 +86,7 @@ SPOKEN = ['filling', 'cleaning', 'whitening', 'extraction', 'tooth pulled', 'too
 def mend(said):
     """Speech recognition writes "a feeling" for "a filling" and "a toothbold" for "a tooth pulled". When the caller asks for "a ..." that only
     sounds like something the clinic does, it is that. A sentence that already names a service is left alone."""
+    said = re.sub(r'\b(?:warning|mourning)\b', 'morning', said, flags=re.I)  # nobody books a warning
     if any(re.search(rf"\b{x}\b", said, re.I) for x in SPOKEN):
         return said
     def fix(m):
@@ -101,6 +102,13 @@ def mend(said):
     return re.sub(r"\b(an?|my|some) ([a-z'-]+(?: [a-z'-]+)?)", fix, said, count=0, flags=re.I)
 
 
+TYPING = re.compile(r"\b(typ(?:e|ing)|text(?:ing)?|writ(?:e|ing)|sms|whats ?app|chat|e-?mail)\b", re.I)
+ABOUT_ME = re.compile(r"\b(number|phone|name|digits)\b", re.I)
+WHY = re.compile(r"\bwhy\b|\bwhat (?:do you need|for|is it for)\b|\bhow come\b|\bkeep (?:asking|repeating)\b", re.I)
+REFUSE = re.compile(r"\b(?:don't|do not|won't|will not|rather not|not going to|not comfortable|prefer not)\b.*\b(?:number|phone|give|share|say|tell)\b|\bno (?:phone|number)\b", re.I)
+GREETS = re.compile(r"^(?:(?:hello|hi|hey|anyone there|are you there|can you hear me|you there)[,.!? ]*)+$", re.I)
+
+
 CORRECTS = re.compile(r"\b(?:no wait(?:,? sorry)?|no,? sorry|wait,? sorry|actually|i mean|make that|scratch that|or rather)\b[, ]*", re.I)
 
 
@@ -114,6 +122,17 @@ def shortcut(said, state):
     """Turns that need no model: a bare yes or no, a goodbye, or the digits we asked for."""
     if PLAIN['yes'].match(said) and state.waiting in ('confirm', 'offer', 'more', 'book_visit'):
         return {'do': 'yes'}
+    asked, n = state.waiting in ('phone', 'name'), len(dates.digits(said))
+    if TYPING.search(said) and (asked or ABOUT_ME.search(said)) and n < 4 and not re.search(r'\b(remind|reminder|confirmation)', said, re.I):
+        return {'do': 'type'}  # "can I leave my number as a text?"
+    if state.waiting == 'phone' and n < 4 and WHY.search(said):
+        return {'do': 'why'}
+    if state.waiting == 'phone' and n < 4 and REFUSE.search(said):
+        return {'do': 'refuse'}
+    if GREETS.match(said.strip()):
+        return {'do': 'hello'}
+    if state.waiting == 'phone' and PLAIN['no'].match(said):
+        return {'do': 'no'}
     end = re.split(r'(?<=[.?!])\s+', said.strip())
     if state.waiting == 'confirm' and len(end) == 2 and PLAIN['yes'].match(end[1]) and not any(dates.spot(end[0])) and not re.search(r"\b(no|not|wait|but|change|cancel)\b", end[0], re.I):
         return {'do': 'yes'}  # "... it? Yes."
@@ -125,7 +144,7 @@ def shortcut(said, state):
         return {'do': 'pick', 'which': 'first' if m[1].lower() in ('first', 'earlier', 'former') else 'second'}
     if BYE.match(said.strip()):
         return {'do': 'bye'}
-    if state.waiting == 'phone' and len(dates.digits(said)) >= 4 and not re.search(r'\b(no|wait|actually|name)\b', said, re.I):
+    if state.waiting == 'phone' and len(dates.phone(said)) >= 3 and not re.search(r'\b(no|wait|actually|name)\b', said, re.I):
         return {'do': 'set'}
 
 

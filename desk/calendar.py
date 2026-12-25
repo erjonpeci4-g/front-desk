@@ -8,6 +8,8 @@ from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .dates import same_phone
+
 CLINIC = json.loads((Path(__file__).parent / 'clinic.json').read_text(encoding='utf-8'))
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 STEP = 30
@@ -160,7 +162,7 @@ class Book:
         """Coming appointments whose name sounds like this one, best match first."""
         rows = self.rows("select * from appointments where state = 'booked' and start > ? order by start", now.isoformat(timespec='minutes'))
         if phone:
-            rows = [r for r in rows if r['phone'] == phone]
+            rows = [r for r in rows if same_phone(r['phone'], phone)]
         scored = [(1 if phone and not name else alike(name or '', r['name']), r) for r in rows]
         best = max([s for s, _ in scored], default=0)
         return [r for s, r in scored if s >= .8 and s >= best - .05]

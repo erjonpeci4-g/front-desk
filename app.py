@@ -17,6 +17,7 @@ from desk import dates
 from desk.brain import Brain
 from desk.calendar import CLINIC, Book, Taken, day_view
 from desk.call import Call, Settings, warm_up
+from desk.power import full_speed
 from desk.talk import Desk
 from desk.llm import start as start_model
 
@@ -45,6 +46,7 @@ def fill(book):
 
 
 def load():
+    full_speed()
     from desk.speech import Ears, TurnEnd, Voice
     model = next((HERE / 'models').glob('Qwen*.gguf'), None)
     if not model:
@@ -85,7 +87,7 @@ app = FastAPI(lifespan=life)
 
 @app.get('/')
 def page():
-    return FileResponse(HERE / 'app/page.html')
+    return FileResponse(HERE / 'app/page.html', headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/example/{name}')
@@ -142,6 +144,23 @@ def messages():
     return kit['book'].rows('select * from messages order by id desc limit 5')
 
 
+async def wake():
+    """After a long quiet time Windows moves the models out of memory. Use each once while the greeting plays, so the caller does not wait for it."""
+    run, quiet = asyncio.get_running_loop().run_in_executor, np.zeros(16000, np.float32)
+    try:
+        await asyncio.gather(kit['brain'].warm(), run(None, kit['ears'].read, quiet), run(None, kit['turn'], quiet), run(None, lambda: kit['ears'].feed(kit['ears'].stream(), quiet)))
+    except Exception as e:
+        print('waking up:', repr(e), file=sys.stderr)
+
+
+def keep_times(c):
+    """Where the time went in every answer of the last calls, without what was said. It stays on this computer, in data/times.log."""
+    rows = [' '.join(f'{k}={m[k] - t["ended"]:.2f}' for k in ('pause', 'words', 'model', 'decided', 'voice', 'first_sound') if k in m) for t in c.log if (m := t.get('marks')) and t.get('ended')]
+    path = HERE / 'data/times.log'
+    old = path.read_text(encoding='utf-8').splitlines()[-400:] if path.exists() else []
+    path.write_text('\n'.join(old + [f'{datetime.now():%Y-%m-%d %H:%M} {r}' for r in rows] + [f'{datetime.now():%Y-%m-%d %H:%M} error {e!r}' for e in c.errors]) + '\n', encoding='utf-8')
+
+
 @app.websocket('/call')
 async def call(ws: WebSocket):
     if ws.headers.get('origin', '').split('//')[-1] not in (f'127.0.0.1:{PORT}', f'localhost:{PORT}'):
@@ -177,7 +196,7 @@ async def call(ws: WebSocket):
                     offer = c.playing['turn'].reply.offer if c.playing else []
                     if slot := c.state.slot or offer and offer[0]:
                         await ws.send_json({'kind': 'day', 'day': str(slot[0].date())})
-    task = asyncio.create_task(sender())
+    task, awake = asyncio.create_task(sender()), asyncio.create_task(wake())
     try:
         await c.start()
         while True:
@@ -190,6 +209,8 @@ async def call(ws: WebSocket):
                 m = json.loads(m['text'])
                 if 'played' in m:
                     c.played(int(m['played']))
+                elif m.get('typing'):
+                    c.typing()
                 elif m.get('typed', '').strip():
                     await c.typed(m['typed'].strip()[:300])
                 elif m.get('hangup'):
@@ -197,8 +218,10 @@ async def call(ws: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
+        keep_times(c)
         c.close()
         task.cancel()
+        awake.cancel()
         state['busy'] = False
         try:
             await ws.close()

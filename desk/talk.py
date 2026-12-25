@@ -37,6 +37,9 @@ class State:
     stuck: int = 0            # turns in a row that led nowhere
     same: int = 0             # times in a row we said the same thing
     tries: int = 0            # phone numbers that did not work out
+    part: str = ''            # the first half of a phone number, when it comes in two goes
+    plain: str = ''           # the last reply before it was reworded
+    asks: dict = field(default_factory=dict)  # how often each question has been asked, so it is not asked twice in the same words
     full_asked: bool = False  # asked once for first and last name
     last: str = ''            # the last thing we said, as far as it was heard
     reply: object = None
@@ -60,7 +63,39 @@ def join(*parts):
 
 
 def say_phone(p):
-    return f'{p[:3]}-{p[3:6]}-{p[6:]}' if len(p) == 10 else p
+    """In groups, the way people read a number back: 202-555-0142, 044-123-456, +383-44-123-456."""
+    if p.startswith('+383') and len(p) == 12:
+        return f'+383-{p[4:6]}-{p[6:9]}-{p[9:]}'
+    if p.startswith('+'):
+        return '+' + '-'.join(p[1 + i:4 + i] for i in range(0, len(p) - 1, 3))
+    return f'{p[:3]}-{p[3:6]}-{p[6:]}' if 9 <= len(p) <= 10 else '-'.join(p[i:i + 3] for i in range(0, len(p), 3))
+
+
+# The same question in other words, for the second and the third time.
+AGAIN = {
+    'And your phone number?': ['What number can the clinic reach you on?', 'I still need a phone number. You can say it, or type it on the screen.'],
+    "What's your phone number?": ['Which number should they call?', 'You can say the number, or type it on the screen.'],
+    'And the phone number on the booking?': ['Which phone number did you book with?', 'I need the number on the booking. You can also type it on the screen.'],
+    'What name is it for?': ['Whose name should I put it under?', 'I still need a name. You can say it, or type it on the screen.'],
+    'What name is the appointment under?': ['Whose name is the booking in?', 'I need the name on the booking. You can also type it on the screen.'],
+    'Which would you like?': ['Does either of those suit you?', 'You can say the first, the second, or another day.'],
+    'What day and time would you like?': ['When would suit you?', 'Just tell me a day, like Tuesday morning.'],
+    'What do you need? A check-up, a cleaning, or something else?': ['What should I book for you?', 'For example a check-up, a cleaning or a filling. Which is it?'],
+    'Shall I book it?': ['Is that right, shall I save it?', 'Should I save that?'],
+    "Of course. Type your number on the screen, and I'll carry on from there.": ['Yes, go ahead. The box is at the bottom of the screen, take your time.'],
+    "Of course. Type your name on the screen, and I'll carry on from there.": ['Yes, go ahead. The box is at the bottom of the screen, take your time.'],
+    "Sorry, I didn't catch that.": ['Sorry, I missed that.', 'I still did not get that, sorry.'],
+}
+
+
+def reword(text, asks):
+    for q, others in AGAIN.items():
+        if q in text:
+            n = asks.get(q, 0)
+            asks[q] = n + 1
+            if n:
+                text = text.replace(q, others[min(n, len(others)) - 1])
+    return text
 
 
 class Desk:
@@ -89,10 +124,13 @@ class Desk:
             r = Reply(f'That sounds like an emergency. Please hang up now and call {n}, or go to the nearest emergency room.', act='emergency')
         else:
             r = self._do(s, do, action, said)
-        s.same = s.same + 1 if state.reply and r.text == state.reply.text and do != 'repeat' else 0
+        s.same = s.same + 1 if state.reply and r.text == state.plain and do not in ('repeat', 'type', 'why', 'refuse', 'hello') else 0
         if s.same >= 2 and s.task != 'person':  # going round in circles: a person should take over
             r = self.person(s, said)
             s.same = 0
+        s.plain = r.text
+        if do != 'repeat':  # asked to say it again: the same words, so they can catch them
+            r = replace(r, text=reword(r.text, s.asks))
         s.waiting, s.offered, s.details_heard = r.waiting, list(r.offer), not r.must_hear
         s.last, s.reply = r.text, replace(r, write=None)
         return s, r
@@ -107,13 +145,13 @@ class Desk:
         return s
 
     def _do(self, s, do, a, said):
+        phone = dates.phone(said) if s.waiting == 'phone' or len(dates.digits(said)) >= 7 else dates.digits(said)
+        if do == 'set' and not phone and not self.only_details(a):
+            do = 'say'  # nothing in it that helps
         progress = do not in ('say', 'repeat', None)
         s.stuck = 0 if progress else s.stuck + (do != 'repeat')
-        if s.stuck >= 3:
+        if s.stuck >= 3 and s.task != 'person':
             do = 'person'
-        phone = dates.digits(said)
-        if len(phone) == 11 and phone[0] == '1':
-            phone = phone[1:]
         if do in ('move', 'cancel') and s.task == 'book' and s.slot and not re.search(r'\b(cancel|move|reschedule|existing|already)\b', said, re.I):
             days, times = dates.spot(dates.one_date(said))  # "no, it should be Tuesday at two" corrects this booking, it does not cancel another
             do, a = 'set', dict({k: a[k] for k in ('name', 'service', 'staff') if a.get(k)}, day=a.get('day') or a.get('old_day') or (days or [''])[-1], time=a.get('time') or (times or [''])[-1])
@@ -121,7 +159,7 @@ class Desk:
             if s.task and self.only_details(a) and not re.search(r'\b(book|cancel|move|reschedule|change|another|new)\b', said, re.I):
                 do = 'set'  # a detail for the task under way, not a new one
             else:
-                keep = dict(name=s.name, phone=s.phone, done=s.done)
+                keep = dict(name=s.name, phone=s.phone, done=s.done, asks=s.asks)
                 s.__dict__.update(State(**keep, task=do).__dict__)
         if do in ('book', 'move', 'cancel', 'set') or do in ('yes', 'no', 'pick', 'say', 'repeat') and len(phone) >= 7:
             return self.details(s, a, said, phone)
@@ -129,9 +167,22 @@ class Desk:
             return self.pick(s, a.get('which'), said)
         if do == 'yes':
             return self.yes(s, a, said, phone)
+        if do == 'hello':
+            return self.back_to(s, "Yes, I'm here." if s.task else 'Hello!', 'How can I help?', None, act='hello')
+        if do == 'type':
+            if s.waiting in ('phone', 'name'):
+                return Reply(f"Of course. Type your {'number' if s.waiting == 'phone' else 'name'} on the screen, and I'll carry on from there.", s.waiting, act='type')
+            return self.back_to(s, 'Yes, you can type on the screen at any time.', 'How can I help?', None, act='type')
+        if do == 'why':
+            return Reply('Only so the clinic can reach you if something changes. You can say it, or type it on the screen.', 'phone', act='type')
+        if do == 'refuse':
+            return Reply("That's fine. I can't save it without a number, though. You can type it on the screen, or say no and I'll leave it.", 'phone', act='type')
         if do == 'no':
             if s.waiting == 'more':
                 return self.bye()
+            if s.waiting == 'phone':
+                s.__dict__.update(State(name=s.name, done=s.done, asks=s.asks).__dict__)
+                return Reply("Okay, I've left it, so nothing is changed. Anything else?", 'more', act='ask')
             if s.waiting == 'confirm':
                 return Reply('Okay, nothing is saved. What should I change?', 'change', act='ask')
             if s.waiting in ('offer', 'which'):
@@ -200,7 +251,7 @@ class Desk:
     def unheard(self, s, phone):
         """The number cannot be made out. Say so: promising to call back on half a number would be a lie."""
         name, now, s.task = s.name, self.clock(), None
-        return Reply("I'm sorry, I can't make out the number, so nothing is booked. Please call again from a quieter place, or visit the front desk. Anything else?", 'more',
+        return Reply("I'm sorry, I can't make out the number, so nothing is booked. You can type it on the screen, call again, or visit the front desk. Anything else?", 'more',
                      write=lambda: self.book.message(name, f'{phone} (not complete)', 'the phone number could not be heard', now), act='handover')
 
     # ---- booking, moving, cancelling
@@ -215,13 +266,19 @@ class Desk:
         if a.get('name') and len(name := re.sub(r"[^\w' -]", '', a['name']).strip()) > 1:
             s.name = name.title()
         if len(phone) >= 7 or s.waiting == 'phone' and phone:
-            if len(phone) == 10:
-                s.phone = phone
+            if dates.whole_phone(phone):
+                s.phone, s.part = phone, ''
+            elif dates.whole_phone(s.part + phone.lstrip('+')):  # it came in two goes
+                s.phone, s.part = s.part + phone.lstrip('+'), ''
             else:
                 s.tries += 1
                 if s.tries >= 3:
-                    return self.unheard(s, phone)
-                return Reply(f"I heard {len(phone)} digits, and I need ten. Could you say it slowly, one digit at a time?", 'phone', act='ask')
+                    return self.unheard(s, s.part + phone if len(s.part + phone) < 10 else phone)
+                both = s.part + phone.lstrip('+')
+                s.part = both if len(both) < 9 else phone if len(phone) < 9 else ''
+                if s.part:
+                    return Reply(f'I have {say_phone(s.part)} so far. What comes next?', 'phone', act='ask')
+                return Reply("That number doesn't look complete. Could you say it slowly, or type it on the screen?", 'phone', act='ask')
         if a.get('old_day') and moving:
             s.old_day = dates.day(a['old_day'], self.clock().date())
         day, time = a.get('day') or '', a.get('time') or ''
@@ -231,6 +288,9 @@ class Desk:
             new = dates.day(day, self.clock().date()) or dates.day(time, self.clock().date())
             at = dates.clock(time) or dates.clock(day)
             hit = [o for o in s.offered if at and at.exact and o[0].hour * 60 + o[0].minute == at.start and (not new or o[0].date() in new.dates)]
+            if not hit and len(s.offered) > 1 and not (at and at.exact) and not (a.get('service') or a.get('staff')) and not re.search(r'\b(later|earlier|other|else|different|another|neither|none|not)\b', said, re.I):
+                hit = [o for o in s.offered if (not at or at.start <= o[0].hour * 60 + o[0].minute <= at.end) and (not new or o[0].date() in new.dates)]
+                hit = hit if len(hit) == 1 else []  # "the morning one", "Tuesday is better"
             if hit:  # one of the times on offer
                 s.slot = hit[0]
                 return self.ask_next(s)
@@ -432,7 +492,7 @@ class Desk:
         else:
             name, phone, service = s.name, s.phone, s.service
             write, text = lambda: b.add(name, phone, service, slot[1], slot[0]), f"You're booked, {s.name.split()[0]}."
-        s.__dict__.update(State(name=s.name, phone=s.phone, done=s.done + [task]).__dict__)
+        s.__dict__.update(State(name=s.name, phone=s.phone, done=s.done + [task], asks=s.asks).__dict__)
         return Reply(text + ' Anything else?', 'more', write=write, act='saved')
 
     def lost(self, state):

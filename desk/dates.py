@@ -206,6 +206,39 @@ def digits(text):
     return out
 
 
+def phone(text):
+    """The digits of a phone number, also when it is said in tens: "zero forty four, one twenty three" -> '044123'. A leading "plus" or 00 is kept as +."""
+    t = re.sub(r'\+?\b\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b(?!\s+i\b)|\b\d{1,2}(?:st|nd|rd|th)\b', ' ', text.lower())  # "0187, and 9 am on the 5th": a time or a date is not part of it
+    t = re.sub(r"[-/.]", ' ', t)
+    small = '|'.join(w for w, n in ONES.items() if 0 < n < 10)
+    t = re.sub(rf'\b({small}) hundred(?: and)? (?=({"|".join(TENS)}|{"|".join(w for w, n in ONES.items() if n > 9)})\b)', r'\1 ', t)
+    t = re.sub(rf'\b({small}) hundred(?: and)? (?=({small})\b)', r'\1 zero ', t)
+    t = re.sub(rf'\b({small}) hundred\b', r'\1 zero zero', t)
+    t = re.sub(rf'\b({"|".join(TENS)})\s+({small})\b', lambda m: str(TENS[m[1]] + ONES[m[2]]), t)
+    t = re.sub(rf'\b({"|".join(list(TENS) + [w for w, n in ONES.items() if n > 9])})\b', lambda m: str(TENS.get(m[1], ONES.get(m[1]))), t)
+    n = digits(t)
+    if len(n) < 7:
+        return n
+    if re.search(r'\+|\bplus\b', t) or n.startswith('00'):
+        return '+' + n.lstrip('0')
+    if len(n) == 11 and n.startswith('383'):  # Kosovo, with the plus left out
+        return '+' + n
+    return n[1:] if len(n) == 11 and n[0] == '1' else n
+
+
+def whole_phone(n):
+    """Is this a complete number? Ten digits, a local number that starts with 0 (nine to eleven digits), or one with a country code."""
+    if n.startswith('+'):
+        return len(n) == 12 if n.startswith('+383') else 9 <= len(n) <= 16
+    return 9 <= len(n) <= 11 if n.startswith('0') else len(n) == 10
+
+
+def same_phone(a, b):
+    """+383 44 123 456 and 044 123 456 are the same number."""
+    local = lambda n: '0' + n[4:] if n.startswith('+383') else n
+    return local(a) == local(b)
+
+
 def say_time(minutes):
     h, m = divmod(minutes, 60)
     return f"{h % 12 or 12}{f':{m:02d}' if m else ''} {'AM' if h < 12 else 'PM'}"
@@ -270,7 +303,8 @@ def spot(said):
     count = lambda i: number(low[i]) and (i + 1 < len(low) and low[i + 1] in ('days', 'weeks', 'months', 'day', 'week') or i > 0 and low[i - 1] in MONTHS or i > 1 and low[i - 1] == 'the' and low[i - 2] in MONTHS)
     split_nth = lambda i: low[i] in TENS and i + 1 < len(low) and low[i + 1] in ORDINALS
     is_day = lambda i: day_core(i) or low[i] in DAY_GLUE or count(i) or split_nth(i)
-    a_choice = lambda i: low[i] == 'one' and i > 0 and low[i - 1] in ('the', 'first', 'second', 'last', 'this', 'that', 'which', 'earlier', 'later', 'other', 'any', 'either', 'no', 'late', 'early')
+    a_choice = lambda i: low[i] == 'one' and i > 0 and low[i - 1] in ('the', 'first', 'second', 'last', 'this', 'that', 'which', 'earlier', 'later', 'other', 'any', 'either', 'no', 'late', 'early') or \
+        low[i] == 'one' and i > 0 and low[i - 1] in ('morning', 'afternoon', 'evening') and not (i + 1 < len(low) and (number(low[i + 1]) or low[i + 1] in TIME_CORE))  # "the morning one"
     is_time_core = lambda i: low[i] in TIME_CORE or number(low[i]) and not count(i) and not split_nth(i) and not a_choice(i)
     is_time = lambda i: (is_time_core(i) or low[i] in TIME_GLUE) and not (low[i] == 'day' and 'end' not in low)
     ref = date(2027, 1, 11)

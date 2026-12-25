@@ -39,6 +39,7 @@ h1{font-size:clamp(46px,4.600vw,72px);font-weight:700;letter-spacing:-.045em;lin
 .foot .up{background:var(--ink);color:#fff}
 .foot .up:hover{background:#5d1a2e}
 .foot form{flex:1;display:flex;gap:10px;min-width:260px}
+.foot .want input{outline:3px solid var(--live)}
 .foot input{flex:1;min-width:0;border:0;background:var(--tooth);border-radius:10px;padding:11px 16px}
 .ear{display:inline-flex;gap:4px;height:26px;align-items:center;margin-left:auto}
 .ear i{width:6px;height:6px;border-radius:3px;background:var(--live);transition:height .08s}
@@ -158,12 +159,14 @@ function view(m) {
   const home = m === 'home'
   $('start').hidden = $('what').hidden = !home; $('lines').hidden = $('foot').hidden = home
   $('main').classList.toggle('oncall', !home)
-  $('form').hidden = m !== 'typing'; $('ear').hidden = m !== 'calling'
+  $('form').hidden = !['calling', 'typing'].includes(m); hint(); $('ear').hidden = m !== 'calling'
   $('up').hidden = !['calling', 'typing', 'replay'].includes(m); $('back').hidden = m !== 'over'
   $('up').textContent = m === 'replay' ? 'Stop' : 'Hang up'
   if (m === 'calling' || m === 'typing' || m === 'replay') { $('lines').replaceChildren(); bubble = mine = null }
   if (m === 'typing') $('text').focus()
 }
+const HINT = {phone: 'Type your phone number', name: 'Type your first and last name'}
+function hint(waiting) { $('text').placeholder = HINT[waiting] || (mode === 'calling' ? 'Speak, or type here' : 'Type what you would say'); $('form').classList.toggle('want', mode === 'calling' && waiting === 'phone') }
 function tell(text) { $('say').textContent = text; $('say').hidden = false; clearTimeout(tell.t); tell.t = setTimeout(() => $('say').hidden = true, 7000) }
 
 /* ---------- sound in and out ---------- */
@@ -244,7 +247,7 @@ async function begin(voice) {
     }
     const m = JSON.parse(data)
     if (m.kind === 'busy') { tell('Another call is still open. Close the other tab first.'); end() }
-    else if (m.kind === 'reply') { sent = false; replyDone = false; total = 0; speaker?.port.postMessage('new'); deskSays(m.text) }
+    else if (m.kind === 'reply') { sent = false; replyDone = false; total = 0; speaker?.port.postMessage('new'); deskSays(m.text); hint(m.waiting); if (m.act === 'type') $('text').focus() }
     else if (m.kind === 'all_sent') replyDone = true
     else if (m.kind === 'words') callerSays(m.text, true)
     else if (m.kind === 'took') took(m.seconds)
@@ -265,6 +268,8 @@ function end() {
 }
 function home() { view('home'); showDay(S.today); refresh() }
 $('call').onclick = () => begin(true); $('type').onclick = () => begin(false); $('up').onclick = end; $('back').onclick = home
+let toldTyping = 0
+$('text').oninput = () => { if (ws?.readyState === 1 && Date.now() - toldTyping > 2000) { toldTyping = Date.now(); ws.send('{"typing":1}') } }
 $('form').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t || ws?.readyState !== 1) return; ws.send(JSON.stringify({typed: t})); $('text').value = '' }
 
 /* ---------- a real recorded call ---------- */

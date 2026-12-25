@@ -227,10 +227,10 @@ class Mind:
             self.asked = True
             return L['ask'][0]
         days, times = self.reads(text)
-        back = re.search(r"shall i|is that (right|correct|okay|ok)|should i (book|go|cancel|move)|does that (sound|look)|correct\?|confirm|would you like me to (book|go|cancel)|look right|sound good", t)
+        back = re.search(r"shall i|is that (right|correct|okay|ok)|should i (save|book|go|cancel|move)|does that (sound|look)|correct\?|confirm|would you like me to (book|go|cancel)|look right|sound good", t)
         if back:
             return self.check(text, days, times)
-        if re.search(r'which one|which would you|would (that|either|any of)|\bor\b .*\?|do (any|either)|prefer', t) and len(times) >= 1 and not re.search(r'(your|what|whose) name|phone', t):
+        if re.search(r'which one|which would you|would (that|either|any of)|\bor\b .*\?|do(es)? (any|either)|the first, the second|prefer', t) and len(times) >= 1 and not re.search(r'(your|what|whose) name|phone', t):
             return self.choose(days, times, t)
         items = self.asked_for(text)
         self.same = getattr(self, 'same', 0) + 1 if text == getattr(self, 'before', None) else 0
@@ -248,7 +248,7 @@ class Mind:
             return L['name'] if self.named == 1 else c.name + '.'
         if re.search(r'phone|number|digits', t):
             return self.slowly() if re.search(r'slow|digit at a time|one by one|again|repeat|digits', t) else L['phone']
-        if re.search(r"what (day|time|date)|which day|when |day and time|what should i change|day would|time would|date", t):
+        if re.search(r"what (day|time|date)|which day|when |day and time|tell me a day|what should i change|day would|time would|date", t):
             if L.get('bad'):
                 if self.asked:
                     return L['retry']
@@ -256,7 +256,7 @@ class Mind:
             if L.get('late') and self.changed:
                 return f'{L["final"][0].upper()}{L["final"][1:]}.'
             return L['when']
-        if re.search(r'what do you need|service|what kind|type of|looking for|reason|what .*(appointment|visit) for|something else', t):
+        if re.search(r'what do you need|what should i book|for example a check-up|service|what kind|type of|looking for|reason|what .*(appointment|visit) for|something else', t):
             return L['service']
         if re.search(r"anything else|else i can", t):
             self.over = True

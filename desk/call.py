@@ -20,7 +20,7 @@ from . import dates
 from .brain import BACKCHANNEL
 from .calendar import Taken
 from .speech import RATE, Loudness, Vad, pieces
-from .talk import Reply, State
+from .talk import AGAIN, Reply, State
 
 # A sentence that ends in one of these is not finished, whatever it sounds like.
 OPEN = re.compile(r"\b(to|on|at|the|an?|my|is|for|with|and|or|but|if|um+|uh+|er|can|could|would|i|it's|i'm|i'd|of|from|around|about|maybe|because|so|like)[,. ]*$", re.I)
@@ -143,7 +143,7 @@ class Call:
         self.playing = dict(turn=turn, sent=[], total=0, done=False)
         self.position, self.ducked = 0, False
         self.ours, self.ours_ended = np.zeros(0, np.float32), None
-        self.send('text', dict(kind='reply', text=turn.reply.text, act=turn.reply.act))
+        self.send('text', dict(kind='reply', text=turn.reply.text, act=turn.reply.act, waiting=turn.reply.waiting))
         self.speaker = asyncio.create_task(self._send_pieces(turn, self.playing))
 
     async def _send_pieces(self, turn, playing):
@@ -236,11 +236,20 @@ class Call:
         if self.over:
             return
         self.drop_guess()
+        if self.answering:
+            self.answering[1].cancel()
+            self.answering[0].task.cancel()
+        self.talking, self.utterance, self.waiting_sound, self.stream, self.speech_ms = False, [], [], None, 0
         self.idle_since = None
         t = Turn(np.zeros(0, np.float32), self.now(), said=text, finished=1., typed=True, ready=asyncio.Event(), before=self.state)
         t.marks['words'] = t.marks['decided'] = self.now()
         t.task = asyncio.create_task(self.think(t))
         self.answering = (t, asyncio.create_task(self.answer(t)))
+
+    def typing(self):
+        """They are typing: do not ask whether they are still there."""
+        if self.idle_since:
+            self.idle_since = self.now()
 
     def close(self):
         for task in (self.speaker, self.future, self.turn and self.turn.task, self.answering and self.answering[1]):
@@ -259,7 +268,7 @@ class Call:
         if self.talking:
             self.utterance.append(x)
             self.waiting_sound.append(x)
-        if self.idle_since and not (self.playing or self.talking or self.answering) and self.now() - self.idle_since > (7 if self.nudges else 5):
+        if self.idle_since and not (self.playing or self.talking or self.answering) and self.now() - self.idle_since > (25 if self.state.reply and self.state.reply.act == 'type' else 7 if self.nudges else 5):
             await self.nudge()
         while len(self.left) >= Vad.SIZE:
             block, self.left = self.left[:Vad.SIZE], self.left[Vad.SIZE:]
@@ -442,9 +451,9 @@ class Call:
         if not s.turn_model:
             return s.fixed_wait
         if self.state.waiting == 'phone':  # numbers are said in groups: wait for all ten digits
-            n = len(dates.digits(self.turn.said if self.turn and self.turn.said else self.words))
-            if n:
-                return s.slow if n < 10 else s.quick
+            n = dates.phone(self.turn.said if self.turn and self.turn.said else self.words)
+            if n:  # a number that starts with 0 can have nine digits or ten, so give it a moment longer
+                return s.slow if not dates.whole_phone(n) else s.usual if n[0] in '0+' else s.quick
         if OPEN.search(self.turn.said if self.turn and self.turn.said else self.words):
             return s.slow
         p = self.turn.finished if self.turn else None
@@ -472,10 +481,10 @@ class Call:
             if self.set.again and getattr(t.before, 'waiting', None) == 'phone':  # "five five five" is written as 55 now and then
                 t.said = OR.sub('oh', t.said)
                 for slower in (1.15, 1.3):
-                    if not 4 <= len(dates.digits(t.said)) <= 13 or len(dates.digits(t.said)) == 10:
+                    if not 7 <= len(dates.phone(t.said)) <= 13 or dates.whole_phone(dates.phone(t.said)):
                         break
                     again = await loop.run_in_executor(self.pool, self.ears.read, t.audio, slower)
-                    t.said = again if len(dates.digits(again)) == 10 else t.said
+                    t.said = again if dates.whole_phone(dates.phone(again)) else t.said
         else:
             t.said = await self.live_words(t, live)
         if self.set.barge == 'words':
@@ -551,8 +560,9 @@ def warm_up(voice, desk, file=None):
                  'What name is the appointment under?', 'And the phone number on the booking?', 'Which day would you like to move it to?', 'Anything else?', "That's cancelled.",
                  'Which would you like?', 'Would that work?', "So that's a ", "Sorry, I didn't catch that.", 'Which day would you like?', 'Okay, nothing is saved.', 'What should I change?',
                  'Are you still there?', f"Thanks for calling {c['name']}.", 'Goodbye!', 'Let me just read that back.', *c['answers'].values(),
-                 *[f"So that's a {s['say']}," for s in c['services'].values()], 'That sounds like an emergency.', 'What do you need?', 'Of course.']:
+                 *[f"So that's a {s['say']}," for s in c['services'].values()], 'That sounds like an emergency.', 'What do you need?', 'Of course.',
+                 *AGAIN, *[t for others in AGAIN.values() for t in others]]:
         for p in pieces(text):
-            voice.say(p)
+            voice.say(p, steps=8)  # nobody is waiting yet, so take more care
     if file and len(voice.kept) > known:
         np.savez(file, texts=np.array(list(voice.kept)), **{f's{i}': x for i, x in enumerate(voice.kept.values())})

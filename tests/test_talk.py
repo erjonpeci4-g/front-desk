@@ -327,3 +327,11 @@ def test_the_practice_caller_understands_every_question_we_can_ask():
         c.reply('Hello.')
         full = "So that's a check-up, Tuesday, January 5th at 9 AM with Hannah, for Martin Reed, on 312-555-0187. " if 'save' in q or 'Shall' in q else 'I have Tuesday, January 5th at 9 AM, or 2 PM. ' if 'first' in q or 'either' in q or 'Which would' in q else ''
         assert c.reply(full + q) != 'Sorry, could you repeat that?', q
+
+
+def test_pushing_a_visit_means_moving_it():
+    from desk.brain import mend
+    assert mend('Hello, could I push my appointment to Friday?') == 'Hello, could I move my appointment to Friday?'
+    assert mend('Can we push back my dental appointment?') == 'Can we move my dental appointment?'
+    for same in ("Please don't push me.", 'It hurts when I push on the tooth.', 'Is there a delay today?'):
+        assert mend(same) == same

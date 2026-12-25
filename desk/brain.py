@@ -83,10 +83,14 @@ REPEAT = re.compile(r"\b(repeat|again|pardon|excuse me|once more|come again|say 
 SPOKEN = ['filling', 'cleaning', 'whitening', 'extraction', 'tooth pulled', 'tooth out', 'toothache', 'check-up']
 
 
+MOVES = re.compile(r"\b(?:push|shift|postpone|delay|bump)(?: back| out)? ((?:my|our|the|an|this|that) (?:[a-z-]+ )?(?:appointment|visit|booking|check-?up|cleaning|filling|extraction|whitening))\b", re.I)
+
+
 def mend(said):
     """Speech recognition writes "a feeling" for "a filling" and "a toothbold" for "a tooth pulled". When the caller asks for "a ..." that only
     sounds like something the clinic does, it is that. A sentence that already names a service is left alone."""
     said = re.sub(r'\b(?:warning|mourning)\b', 'morning', said, flags=re.I)  # nobody books a warning
+    said = MOVES.sub(r'move \1', said)
     if any(re.search(rf"\b{x}\b", said, re.I) for x in SPOKEN):
         return said
     def fix(m):

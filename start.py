@@ -2,7 +2,7 @@
 
 python start.py
 
-First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.2 GB).
+First start: installs a few Python packages (about 60 MB), then downloads the speech and language models (about 2.4 GB).
 After that nothing leaves your computer: calls are heard, understood and answered on it.
 """
 import hashlib, socket, subprocess, sys, threading, time, urllib.request, venv, webbrowser, zipfile

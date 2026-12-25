@@ -41,7 +41,8 @@
 | Silero VAD v5 | GitHub `k2-fsa/sherpa-onnx` | 2 MB | MIT |
 | Smart Turn v3.2 | `pipecat-ai/smart-turn-v3` | 8 MB | BSD 2-Clause |
 | Kokoro-82M, compared and not shipped | `csukuangfj/kokoro-multi-lang-v1_0` | 330 MB | Apache 2.0 |
-| Piper LibriTTS-R: the receptionist (voice 27) and, with other voices, the callers | `csukuangfj/vits-piper-en_US-libritts_r-medium` | 79 MB | CC BY 4.0 (LibriTTS-R) |
+| Supertonic 3 int8: the receptionist since 25 December (voice 0) | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` | 139 MB | code MIT, model OpenRAIL |
+| Piper LibriTTS-R: the callers, and the receptionist until 24 December (voice 27) | `csukuangfj/vits-piper-en_US-libritts_r-medium` | 79 MB | CC BY 4.0 (LibriTTS-R) |
 | Cafe noise, evaluation only | DEMAND, Zenodo 1227121 | 1 channel | CC BY 4.0 |
 | sherpa-onnx 1.13.8 | PyPI | 19 MB | Apache 2.0, contains espeak-ng (GPL 3) |
 
@@ -165,3 +166,33 @@ No call overlapped a sleep except test-020, which was set aside by the clock and
 - We read calls and looked for faults of our own test before accepting so low a score. What happens: it says something is booked without calling the tool, repeats the caller's words back (in roughly one of five replies), works out wrong dates, forgets what it was told. In 7 calls with cafe noise it never answered, because it takes the noise for a caller who goes on speaking. Without those 7 it is 11 of 113, 10%.
 - It is the ordinary design with the same 1.7B model, given the best of two prompts and two samplings. A larger model would do better; the comparison shows what the design adds at this size, not that a language model cannot do it.
 - The list of valid choices, switched off as text on the 60 practice callers: 57 right instead of 60.
+
+### Second version and second test (25 Dec)
+
+**Why:** the owner tried it and found the voice artificial and the conversation stuck: asking to type the phone number only made it ask for the number again.
+
+**What changed before the test (commit `4787b5e`):** the voice is Supertonic 3 instead of Piper; the phone number can be typed during a call; Kosovo numbers work; a question is worded differently when it is asked again; a time or date said in the same breath no longer ends up in the phone number; the app keeps full speed when its window is in the background (Windows' power saving made hearing about 5 times slower: 1.2 s instead of 0.25 s).
+
+**Voices compared** on 24 sentences: Supertonic 3 was misheard by our recogniser in 6, Piper in 9 (mostly "28" against "28th"). Pocket TTS dropped words, Supertonic 1 and 2 were misheard in 11 to 18, Kokoro needs 3 to 4 s a sentence on the processor.
+
+**The test:** the same 120 callers, one go, 25 Dec. They were taught to understand the new wordings ("Should I save that?"). The mistakes of the first test were known when the program was changed, so this is not a fresh test set.
+
+- **108 of 120** right: 90%, range 84 to 95%.
+- Reply delay: median 0.79 s over 786 measured replies. Counting the 59 left out as slowest: **0.84 s**, 58% within a second. 95th percentile of the measured ones 1.79 s, slower than before (1.57 s).
+- Real interruptions: 10 of 10 stopped, median 0.71 s. "Mhm" stopped it wrongly 3 of 23 times.
+- **Worse:** it stopped for nothing 59 times in 967 replies, against 31 in 955. 44 were in the calls with the loudest echo, 13 of them in test-034. Cause not examined.
+- Heard right: names 233 of 292, dates 138 of 141, times 150 of 151, phone numbers 144 of 148. Gaps inside its speech: 1.3 s in all, in four calls.
+
+| Cause | Calls |
+|---|---|
+| "Could I push my appointment?" was not understood as moving it | 019, 021, 027, 029, 032 |
+| It stopped again and again because of its own echo | 034 |
+| Name or phone number misheard, and saying it again did not help | 037, 042 |
+| "Correct." was not understood three times | 011 |
+| "schedule a filling" was heard as "the schedule of filling" and taken for a question about services | 091 |
+| Service misheard in loud noise, then the wrong length of visit looked for | 114 |
+| "Leah Nguyen" was misheard as "Him", then "Lee Newton", and never corrected | 043 |
+
+**After the test:** "push", "postpone", "delay", "shift" and "bump my appointment" now count as moving it (`MOVES` in `desk/brain.py`), with a test. Afterwards 60 of 60 practice conversations as text are right. The 120 calls were not run again.
+
+**Example call:** dev-047 again, recorded once with the final version.

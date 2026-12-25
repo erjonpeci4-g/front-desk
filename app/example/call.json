@@ -4,21 +4,21 @@
  "id": "dev-047",
  "ok": true,
  "delays": [
-  2.337,
-  1.468,
-  0.958,
-  0.469,
-  1.434
+  2.01,
+  1.518,
+  0.66,
+  0.329,
+  1.449
  ],
  "overlaps": [
   {
    "kind": "cut",
    "words": "Excuse me, one question.",
-   "ducked": 0.005,
-   "stopped": 0.484
+   "ducked": 0.017,
+   "stopped": 0.605
   }
  ],
- "seconds": 48.1,
+ "seconds": 47.8,
  "days": [
   {
    "day": "2027-01-25",
@@ -286,85 +286,85 @@
    "n": 1
   },
   {
-   "kind": "cut",
-   "at": 1.88,
-   "text": "Hello, Fernhill Dental. I'm the"
-  },
-  {
    "kind": "caller",
-   "at": 1.89,
+   "at": 1.92,
    "text": "Excuse me, one question."
   },
   {
+   "kind": "cut",
+   "at": 1.94,
+   "text": "Hello, Fernhill Dental. I'm the"
+  },
+  {
    "kind": "desk",
-   "at": 3.36,
+   "at": 3.16,
    "text": "Hello, Fernhill Dental. I'm the automated assistant. How can I help?",
    "took": null
   },
   {
    "kind": "caller",
-   "at": 6.37,
+   "at": 6.61,
    "text": "Okay, sorry, go on."
   },
   {
    "kind": "caller",
-   "at": 8.2,
+   "at": 8.4,
    "text": "Good morning, can I book a regular check-up for January twenty fifth at two P M?"
   },
   {
    "kind": "desk",
-   "at": 14.76,
+   "at": 14.0,
    "text": "Monday, January 25th at 2 PM with Doctor Lewis is free. What name is it for?",
-   "took": 2.32
+   "took": 1.99
   },
   {
    "kind": "caller",
-   "at": 20.83,
+   "at": 20.08,
    "text": "Julia Sullivan."
   },
   {
    "kind": "desk",
-   "at": 22.8,
+   "at": 22.0,
    "text": "Thanks, Julia. And your phone number?",
-   "took": 1.47
+   "took": 1.49
   },
   {
    "kind": "caller",
-   "at": 26.1,
+   "at": 25.46,
    "text": "It's six one seven, five five five, oh one five one."
   },
   {
    "kind": "desk",
-   "at": 30.16,
+   "at": 29.2,
    "text": "So that's a check-up, Monday, January 25th at 2 PM with Doctor Lewis, for Julia Sullivan, on 617-555-0151. Shall I book it?",
-   "took": 0.94
+   "took": 0.65
   },
   {
    "kind": "caller",
-   "at": 40.09,
+   "at": 39.89,
    "text": "Yes."
   },
   {
    "kind": "day",
-   "at": 40.7,
+   "at": 40.4,
    "n": 2
   },
   {
    "kind": "desk",
-   "at": 40.7,
+   "at": 40.42,
    "text": "You're booked, Julia. Anything else?",
-   "took": 0.45
+   "took": 0.3
   },
   {
    "kind": "caller",
-   "at": 43.7,
+   "at": 43.47,
    "text": "No, that's all. Thank you."
   },
   {
    "kind": "desk",
-   "at": 45.8,
+   "at": 45.58,
    "text": "Thanks for calling Fernhill Dental. Goodbye!",
-   "took": 1.41
+   "took": 1.42
   }
  ]
 }
